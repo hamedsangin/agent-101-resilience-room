@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resilience Room Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: one reading column; the system diagram breaks wider; reference sections below it. */
+:root {
+  --bg: #F2F4F6; --surface: #FFFFFF; --ink: #16202A; --muted: #556270; --line: #C3CCD5;
+  --accent: #0E6C73;   /* Talfer river teal: the system's own colour */
+  --block: #B8322A; --soft: #A0640E; --human: #5B45B0; --pass: #2C7A4B; --heat: #CF4F16;
+  --font: "Public Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0F151B; --surface: #18212B; --ink: #E6EBF0; --muted: #9AA8B5; --line: #34424F;
+  --accent: #46B5BD; --block: #F0695D; --soft: #E3A647; --human: #A795F2; --pass: #5DC58A; --heat: #F48A50;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0F151B; --surface: #18212B; --ink: #E6EBF0; --muted: #9AA8B5; --line: #34424F;
+  --accent: #46B5BD; --block: #F0695D; --soft: #E3A647; --human: #A795F2; --pass: #5DC58A; --heat: #F48A50;
+  color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 400 16px/1.6 var(--font); margin: 0 }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 40px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+.col { max-width: 760px }
+h1 { font-size: clamp(2rem, 4.6vw, 3.1rem); line-height: 1.05; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 14px; text-wrap: balance }
+h2 { font-size: 1.45rem; line-height: 1.2; font-weight: 700; margin: 0 0 12px; text-wrap: balance }
+h3 { font-size: 1rem; margin: 0 0 4px; font-weight: 700 }
+p { margin: 0 0 12px }
+.lede { font-size: 1.12rem; color: var(--muted); max-width: 64ch }
+section { margin-top: 64px }
+code, .id { font-family: var(--mono); font-size: 0.86em }
+.muted { color: var(--muted) }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 22px; font-size: 0.9rem; color: var(--muted) }
+.legend span { display: inline-flex; align-items: center; gap: 7px }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 2px solid currentColor }
+
+figure { margin: 32px 0 0 }
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px }
+.scroll svg { display: block; width: 100%; min-width: 940px; height: auto }
+figcaption { font-size: 0.88rem; color: var(--muted); margin-top: 10px }
+
+/* SVG styling: all colours come from tokens so both themes work */
+svg text { font-family: var(--font); fill: var(--ink); font-size: 12px }
+svg .t { font-weight: 700; font-size: 14px }
+svg .s { fill: var(--muted) }
+svg .cap { fill: var(--muted); font-size: 12px; font-weight: 600 }
+svg .mono { font-family: var(--mono); font-size: 11px }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5 }
+svg .src { fill: color-mix(in srgb, var(--accent) 7%, var(--surface)); stroke: color-mix(in srgb, var(--accent) 45%, var(--line)); stroke-width: 1.2 }
+svg .ledger { fill: color-mix(in srgb, var(--accent) 12%, var(--surface)); stroke: var(--accent); stroke-width: 1.8 }
+svg .chip { fill: var(--surface); stroke: color-mix(in srgb, var(--accent) 50%, var(--line)) }
+svg .agent { fill: var(--surface); stroke: var(--ink); stroke-width: 1.6 }
+svg .court { fill: color-mix(in srgb, var(--ink) 6%, var(--surface)); stroke: var(--ink); stroke-width: 2.6 }
+svg .law { fill: color-mix(in srgb, var(--accent) 10%, var(--surface)); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 0 }
+svg .blk { fill: color-mix(in srgb, var(--block) 12%, var(--surface)); stroke: var(--block); stroke-width: 2 }
+svg .ok { fill: color-mix(in srgb, var(--pass) 12%, var(--surface)); stroke: var(--pass); stroke-width: 2 }
+svg .hum { fill: color-mix(in srgb, var(--human) 12%, var(--surface)); stroke: var(--human); stroke-width: 2 }
+svg .evt { fill: color-mix(in srgb, var(--heat) 10%, var(--surface)); stroke: var(--heat); stroke-width: 2; stroke-dasharray: 6 4 }
+svg .log { fill: color-mix(in srgb, var(--muted) 10%, var(--surface)); stroke: var(--muted); stroke-width: 1.4 }
+svg .a { fill: none; stroke: var(--ink); stroke-width: 1.6 }
+svg .a-blk { fill: none; stroke: var(--block); stroke-width: 1.8 }
+svg .a-ok { fill: none; stroke: var(--pass); stroke-width: 1.8 }
+svg .a-hum { fill: none; stroke: var(--human); stroke-width: 1.8 }
+svg .a-evt { fill: none; stroke: var(--heat); stroke-width: 1.8; stroke-dasharray: 6 4 }
+svg .a-law { fill: none; stroke: var(--accent); stroke-width: 1.8 }
+svg .h-ink { fill: var(--ink) } svg .h-blk { fill: var(--block) } svg .h-ok { fill: var(--pass) }
+svg .h-hum { fill: var(--human) } svg .h-evt { fill: var(--heat) } svg .h-law { fill: var(--accent) }
+svg .red { fill: var(--block) } svg .grn { fill: var(--pass) } svg .vio { fill: var(--human) } svg .org { fill: var(--heat) } svg .tea { fill: var(--accent) }
+
+/* Reference sections */
+.why { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px 32px; margin-top: 18px }
+.why div { min-width: 0 }
+.why p { color: var(--muted); margin: 0 }
+
+ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 18px 0 0; display: grid; gap: 14px; max-width: 760px }
+ol.steps li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start }
+ol.steps li::before { content: counter(s); font-weight: 800; color: var(--accent); font-size: 1.1rem; line-height: 1.5;
+  border-right: 2px solid var(--line); text-align: left }
+ol.steps b { font-weight: 700 }
+
+.articles { margin-top: 18px; border-top: 1px solid var(--line) }
+.art { display: grid; grid-template-columns: 64px minmax(0, 1fr) 190px; gap: 8px 20px; padding: 18px 0; border-bottom: 1px solid var(--line); align-items: start }
+.art .num { font-weight: 800; font-size: 1.5rem; line-height: 1.1; color: var(--accent) }
+.art p { margin: 4px 0 0; color: var(--muted) }
+.art .who { font-size: 0.9rem }
+.pill { display: inline-block; font-size: 0.78rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; border: 1.5px solid currentColor; margin: 0 6px 6px 0 }
+.pill.block { color: var(--block) } .pill.soft { color: var(--soft) } .pill.reserved { color: var(--human) } .pill.pass { color: var(--pass) }
+.lock { color: var(--ink); font-weight: 700 }
+
+.powers { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 18px }
+.power { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0 }
+.power.court { border: 2px solid var(--ink) }
+.power.mayor { border: 2px solid var(--human) }
+.power ul { margin: 6px 0 0; padding-left: 18px; font-size: 0.93rem }
+.power .lbl { font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-top: 10px }
+.power .no li::marker { content: "✕  "; color: var(--block) }
+.power .yes li::marker { content: "✓  "; color: var(--pass) }
+
+.triggers { display: grid; gap: 0; margin-top: 18px; border-top: 1px solid var(--line); max-width: 860px }
+.trig { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 6px 22px; padding: 14px 0; border-bottom: 1px solid var(--line) }
+.trig .q { color: var(--human); font-weight: 600; margin-top: 2px }
+
+.demo { margin-top: 18px; display: grid; gap: 14px; max-width: 860px; list-style: none; padding: 0; counter-reset: d }
+.demo li { counter-increment: d; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px }
+.demo li::before { content: counter(d); font-weight: 800; color: var(--heat); font-size: 1.1rem; line-height: 1.5 }
+.demo .test { font-family: var(--mono); font-size: 0.8rem; color: var(--pass); display: block; margin-top: 2px; overflow-wrap: anywhere }
+
+.team { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-top: 18px }
+.team div { border-top: 3px solid var(--accent); padding-top: 10px; min-width: 0 }
+.team p { color: var(--muted); font-size: 0.94rem; margin: 2px 0 0 }
+.status { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px }
+.status span { font-size: 0.85rem; padding: 4px 10px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line) }
+.status .done { border-color: var(--pass); color: var(--pass); font-weight: 600 }
+
+@media (max-width: 640px) {
+  .art { grid-template-columns: 44px minmax(0, 1fr) }
+  .art .who { grid-column: 2 }
+  .trig { grid-template-columns: 1fr }
+}
+</style>
+
+<div class="wrap">
+  <header class="col">
+    <h1>Resilience Room</h1>
+    <p class="lede">How the system turns live Bolzano data into a plan that a critic has checked against the city's rules and a human has signed off. Scenario: a heat wave on the day of a concert at Piazza Walther.</p>
+  </header>
+
+  <div class="legend" aria-label="Colour key">
+    <span style="color:var(--accent)"><i></i>Data staff, ledger, constitution</span>
+    <span style="color:var(--ink)"><i></i>Orchestrator, ministries, court</span>
+    <span style="color:var(--block)"><i></i>Block</span>
+    <span style="color:var(--pass)"><i></i>Pass</span>
+    <span style="color:var(--human)"><i></i>The human</span>
+    <span style="color:var(--heat)"><i></i>Live event and re-plan</span>
+  </div>
+
+  <figure>
+    <div class="scroll">
+      <svg viewBox="0 0 1124 1222" role="img" aria-labelledby="dg-t dg-d">
+        <title id="dg-t">Resilience Room system diagram</title>
+        <desc id="dg-d">A question goes to the orchestrator, which picks the ministries needed. Each ministry head asks its staff (code) for live data and 7-day series, which land in the evidence ledger. Each head checks the quality of its facts, accepting or rejecting each with a reason, and proposes measures. The orchestrator merges the proposals into plan options. The critic checks each option against the constitution and the ledger and passes it, blocks it back, or sends it to the human. Event buttons send the orchestrator back to re-route. Everything is written to an event log shown on the operator screen.</desc>
+        <defs>
+          <marker id="m-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="h-ink"/></marker>
+          <marker id="m-blk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="h-blk"/></marker>
+          <marker id="m-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="h-ok"/></marker>
+          <marker id="m-hum" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="h-hum"/></marker>
+          <marker id="m-evt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="h-evt"/></marker>
+          <marker id="m-law" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="h-law"/></marker>
+        </defs>
+
+        <!-- Question -->
+        <rect x="360" y="12" width="400" height="56" rx="28" class="box"/>
+        <text x="560" y="36" text-anchor="middle" class="t">Question or event</text>
+        <text x="560" y="55" text-anchor="middle" class="s">heat wave + concert, Piazza Walther, 16:00, 8,000 people</text>
+        <path d="M560 68V97" class="a" marker-end="url(#m-ink)"/>
+
+        <!-- Orchestrator step 1 -->
+        <rect x="390" y="100" width="340" height="72" rx="10" class="court"/>
+        <text x="408" y="125" class="t">Orchestrator, step 1: intake + route</text>
+        <text x="408" y="145">Picks which ministries are needed</text>
+        <text x="408" y="162" class="s">and logs why: "heat + traffic: Health, Mobility"</text>
+
+        <path d="M730 136H797" class="a-hum" marker-end="url(#m-hum)"/>
+        <text x="764" y="128" text-anchor="middle" class="s">if needed</text>
+        <rect x="800" y="100" width="300" height="72" rx="10" class="hum"/>
+        <text x="818" y="124" class="t vio">Clarifying question, max 1</text>
+        <text x="818" y="143" class="s">only if a field the rules need is missing</text>
+        <text x="818" y="161" class="s">"How many people? Article 1 needs it."</text>
+
+        <path d="M470 172C470 198 190 190 190 217" class="a" marker-end="url(#m-ink)"/>
+        <path d="M560 172V217" class="a" marker-end="url(#m-ink)"/>
+        <path d="M650 172C650 198 930 190 930 217" class="a" marker-end="url(#m-ink)"/>
+
+        <!-- Heads, step 1 -->
+        <rect x="20"  y="220" width="340" height="56" rx="10" class="agent"/>
+        <text x="38" y="244" class="t">Head of Mobility</text><text x="38" y="264" class="s">asks its staff for the data it needs</text>
+        <rect x="390" y="220" width="340" height="56" rx="10" class="agent"/>
+        <text x="408" y="244" class="t">Head of Health</text><text x="408" y="264" class="s">asks its staff for the data it needs</text>
+        <rect x="760" y="220" width="340" height="56" rx="10" class="agent"/>
+        <text x="778" y="244" class="t">Head of Operations</text><text x="778" y="264" class="s">asks its staff for the data it needs</text>
+        <path d="M190 276V297" class="a" marker-end="url(#m-ink)"/><path d="M560 276V297" class="a" marker-end="url(#m-ink)"/><path d="M930 276V297" class="a" marker-end="url(#m-ink)"/>
+
+        <!-- Staff (code) -->
+        <rect x="20"  y="300" width="340" height="72" rx="10" class="src"/>
+        <text x="38" y="322" class="cap">Staff: code, no AI</text>
+        <text x="38" y="342" class="t">ODH traffic, ODH parking, GTFS-RT</text>
+        <text x="38" y="361" class="s">live reading + 7-day series</text>
+        <rect x="390" y="300" width="340" height="72" rx="10" class="src"/>
+        <text x="408" y="322" class="cap">Staff: code, no AI</text>
+        <text x="408" y="342" class="t">Open-Meteo, OSM hospitals, water</text>
+        <text x="408" y="361" class="s">hourly forecast + nearby places</text>
+        <rect x="760" y="300" width="340" height="72" rx="10" class="src"/>
+        <text x="778" y="322" class="cap">Staff: code, no AI</text>
+        <text x="778" y="342" class="t">ODH events, budget, crowd size</text>
+        <text x="778" y="361" class="s">event list + scenario sheet (mock)</text>
+        <path d="M190 372V407" class="a-law" marker-end="url(#m-law)"/><path d="M560 372V407" class="a-law" marker-end="url(#m-law)"/><path d="M930 372V407" class="a-law" marker-end="url(#m-law)"/>
+
+        <!-- Evidence ledger -->
+        <rect x="20" y="410" width="1080" height="64" rx="10" class="ledger"/>
+        <text x="38" y="437" class="t">Evidence ledger</text>
+        <text x="38" y="457" class="s">id, URL, time, accepted or rejected</text>
+        <rect x="392" y="426" width="200" height="32" rx="6" class="chip"/><text x="404" y="447" class="mono"><tspan class="tea">E1</tspan> Open-Meteo, feels 35 °C</text>
+        <rect x="602" y="426" width="186" height="32" rx="6" class="chip"/><text x="614" y="447" class="mono"><tspan class="tea">E4</tspan> OSM, library with AC</text>
+        <rect x="798" y="426" width="290" height="32" rx="6" class="blk"/><text x="810" y="447" class="mono"><tspan class="red">E5</tspan> traffic 0 cars <tspan class="red">REJECTED</tspan>, avg 412</text>
+        <path d="M190 474V517" class="a" marker-end="url(#m-ink)"/><path d="M560 474V517" class="a" marker-end="url(#m-ink)"/><path d="M930 474V517" class="a" marker-end="url(#m-ink)"/>
+
+        <!-- Heads, step 2 -->
+        <rect x="20"  y="520" width="340" height="92" rx="10" class="agent"/>
+        <text x="38" y="544" class="t">Head of Mobility, step 2</text>
+        <text x="38" y="565">Checks each fact: accept or reject, with reason</text>
+        <text x="38" y="582" class="s">stale, sensor offline, off its 7-day pattern</text>
+        <text x="38" y="599" class="s">Proposes measures citing accepted facts</text>
+        <rect x="390" y="520" width="340" height="92" rx="10" class="agent"/>
+        <text x="408" y="544" class="t">Head of Health, step 2</text>
+        <text x="408" y="565">Checks each fact: accept or reject, with reason</text>
+        <text x="408" y="582" class="s">rejected facts stay visible in the ledger</text>
+        <text x="408" y="599" class="s">Proposes measures citing accepted facts</text>
+        <rect x="760" y="520" width="340" height="92" rx="10" class="agent"/>
+        <text x="778" y="544" class="t">Head of Operations, step 2</text>
+        <text x="778" y="565">Checks each fact: accept or reject, with reason</text>
+        <text x="778" y="582" class="s">cannot block another ministry's plan</text>
+        <text x="778" y="599" class="s">Proposes measures citing accepted facts</text>
+
+        <path d="M190 612C190 640 470 630 470 657" class="a" marker-end="url(#m-ink)"/>
+        <path d="M560 612V657" class="a" marker-end="url(#m-ink)"/>
+        <path d="M930 612C930 640 650 630 650 657" class="a" marker-end="url(#m-ink)"/>
+        <text x="362" y="654" text-anchor="end" class="s">proposals, every claim cites an id</text>
+
+        <!-- Orchestrator step 2 -->
+        <rect x="390" y="660" width="340" height="64" rx="10" class="court"/>
+        <text x="408" y="685" class="t">Orchestrator, step 2: merge</text>
+        <text x="408" y="706" class="s">Plan options P1, P2 with costs and trade-offs</text>
+        <path d="M560 724V757" class="a" marker-end="url(#m-ink)"/>
+
+        <!-- Constitution and court -->
+        <rect x="20" y="768" width="300" height="76" rx="10" class="law"/>
+        <text x="38" y="794" class="t">constitution.yaml</text>
+        <text x="38" y="814" class="s">5 articles, each checked by code</text>
+        <text x="38" y="831" class="s">changes only by a git commit</text>
+        <path d="M320 806H387" class="a-law" marker-end="url(#m-law)"/>
+        <text x="354" y="798" text-anchor="middle" class="s">A1–A5</text>
+
+        <rect x="390" y="760" width="340" height="92" rx="10" class="court"/>
+        <text x="408" y="786" class="t">Critic, the court</text>
+        <text x="408" y="807">The only body that can block on a rule</text>
+        <text x="408" y="825" class="s">Sees only plan, ledger, constitution</text>
+        <text x="408" y="842" class="s">Rules, never negotiates</text>
+
+        <path d="M1100 442H1114V806H733" class="a-law" marker-end="url(#m-law)"/>
+        <text x="925" y="798" text-anchor="middle" class="s">facts from the ledger, never agent chat</text>
+
+        <!-- Verdicts -->
+        <path d="M390 836C330 836 170 860 170 901" class="a-blk" marker-end="url(#m-blk)"/>
+        <path d="M560 852V901" class="a-ok" marker-end="url(#m-ok)"/>
+        <path d="M730 836C790 836 950 860 950 901" class="a-hum" marker-end="url(#m-hum)"/>
+
+        <rect x="20" y="904" width="300" height="64" rx="10" class="blk"/>
+        <text x="38" y="928" class="t red">Block</text>
+        <text x="38" y="947" class="s">names the broken article and the fact</text>
+        <text x="38" y="962" class="mono">A2: no source, no claim</text>
+
+        <rect x="410" y="904" width="300" height="64" rx="10" class="ok"/>
+        <text x="428" y="928" class="t grn">Pass</text>
+        <text x="428" y="949" class="s">every article satisfied, within budget</text>
+
+        <rect x="800" y="904" width="300" height="64" rx="10" class="hum"/>
+        <text x="818" y="928" class="t vio">Needs the human</text>
+        <text x="818" y="947" class="s">over budget (A5 is reserved), or</text>
+        <text x="818" y="962" class="s">safety can only be met over budget</text>
+
+        <path d="M20 936H8V692H387" class="a-blk" marker-end="url(#m-blk)"/>
+        <text x="28" y="684" class="s">revise and resubmit, max 2, then ask the human</text>
+
+        <!-- Human, final plan, events -->
+        <path d="M560 968V1017" class="a-ok" marker-end="url(#m-ok)"/>
+        <path d="M950 968V1017" class="a-hum" marker-end="url(#m-hum)"/>
+
+        <rect x="800" y="1020" width="300" height="80" rx="10" class="hum"/>
+        <text x="818" y="1044" class="t vio">Human, the mayor</text>
+        <text x="818" y="1063">Answers one question</text>
+        <text x="818" y="1079" class="s">Approves overspend, may waive A4</text>
+        <text x="818" y="1094" class="s">Can never waive A1, A2 or A3</text>
+        <path d="M800 1060H733" class="a-hum" marker-end="url(#m-hum)"/>
+        <text x="766" y="1052" text-anchor="middle" class="s">decides</text>
+
+        <rect x="390" y="1020" width="340" height="80" rx="10" class="ok"/>
+        <text x="408" y="1044" class="t">Final plan</text>
+        <text x="408" y="1063">Every line has a Why?</text>
+        <text x="408" y="1079" class="s">ministry, evidence id, URL, time</text>
+        <text x="408" y="1094" class="s">old plan and objections stay visible</text>
+
+        <rect x="20" y="1020" width="300" height="80" rx="10" class="evt"/>
+        <text x="38" y="1044" class="t org">Event buttons</text>
+        <text x="38" y="1063">bridge closed, bus line down, +4 °C</text>
+        <text x="38" y="1079" class="s">orchestrator re-routes: only the</text>
+        <text x="38" y="1094" class="s">affected ministries run again</text>
+        <path d="M320 1034H375V136H387" class="a-evt" marker-end="url(#m-evt)"/>
+
+        <!-- Event log and screen -->
+        <text x="20" y="1132" class="cap">Everything above is written to the log as it happens and streamed to the screen</text>
+        <rect x="20" y="1144" width="680" height="60" rx="10" class="log"/>
+        <text x="38" y="1169" class="t">Event log, append-only</text>
+        <text x="38" y="1189" class="s">every routing, fetch, rejection, proposal, verdict and decision; replayable offline</text>
+        <path d="M700 1174H757" class="a" marker-end="url(#m-ink)"/>
+        <rect x="760" y="1144" width="340" height="60" rx="10" class="box"/>
+        <text x="778" y="1169" class="t">Operator screen</text>
+        <text x="778" y="1189" class="s">timeline, red blocks, Why?, question box</text>
+      </svg>
+    </div>
+    <figcaption>About 5 model calls per run: 3 heads, 1 merge, 1 critic. Routing and staff are code. On a phone, scroll the diagram sideways.</figcaption>
+  </figure>
+
+  <section>
+    <h2>Why a constitution</h2>
+    <p class="col">The agents are language models. They can invent facts, and they can quietly trade safety for cost. The constitution is the short list of city rules that no agent can change, checked by code instead of by another model's opinion.</p>
+    <div class="why">
+      <div><h3>A veto you can trust</h3><p>A block is the same every time and names the article it broke. A small local model cannot talk its way past it.</p></div>
+      <div><h3>The human is asked at the right moment</h3><p>The system stops only when the rules say a person must decide, never on a vague confidence score.</p></div>
+      <div><h3>Every decision can be traced</h3><p>Each verdict records which version of the rules it used, so a decision can be replayed and defended later.</p></div>
+      <div><h3>A story judges remember</h3><p>Agents propose, the court judges, the mayor decides. Even the mayor cannot approve an unsourced claim.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>One run, step by step</h2>
+    <ol class="steps">
+      <li><div><b>Intake.</b> The orchestrator fills a fixed checklist: place, start time, crowd size. If a field the rules need is missing or ambiguous, it asks one clarifying question. With no answer it uses a safe default, marked unconfirmed.</div></li>
+      <li><div><b>Route.</b> A fixed rule table picks the ministries it needs. The reason is shown on screen.</div></li>
+      <li><div><b>Gather.</b> Each ministry head asks its staff for data. Staff are code, not AI: they fetch the live reading and the last 7 days, and every result goes into the ledger with an id like <span class="id">E1</span>, the URL and the time.</div></li>
+      <li><div><b>Check the facts.</b> Each head accepts or rejects its own facts with a reason: stale, sensor offline, or off its 7-day pattern. Rejected facts stay visible in the ledger, so nothing disappears.</div></li>
+      <li><div><b>Propose.</b> Each head proposes measures, citing only facts it accepted.</div></li>
+      <li><div><b>Merge.</b> The orchestrator turns the proposals into one or two plan options and writes down the trade-offs.</div></li>
+      <li><div><b>Judge.</b> The critic checks each option against the five articles: pass, block or needs the human. It rules; it does not negotiate.</div></li>
+      <li><div><b>Revise or escalate.</b> A block goes back to the orchestrator. Two blocks in a row, a budget overrun or a clash between articles goes to the mayor as one question.</div></li>
+      <li><div><b>Re-plan.</b> When an event button is pressed, the orchestrator re-routes and only the affected ministries run again. The screen shows what changed.</div></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>The five articles</h2>
+    <p class="col muted">Articles 1 to 3 are entrenched: nobody can waive them, not even the mayor.</p>
+    <div class="articles">
+      <div class="art">
+        <div class="num">A1</div>
+        <div><h3>Public safety</h3><p>At 32 °C feels-like or more: cooling, water or shade on site, a heat warning, and a medical post if 5,000 or more people attend. At 39 °C or more, also move, shrink or cancel the event. Thresholds follow the NOAA heat-index classes.</p></div>
+        <div class="who"><span class="pill block">Block</span><br><span class="lock">Nobody can waive</span></div>
+      </div>
+      <div class="art">
+        <div class="num">A2</div>
+        <div><h3>Transparency</h3><p>Every claim and every measure cites a ledger id that really exists. No source, no claim. Stale data is a soft objection the coordinator must answer in writing.</p></div>
+        <div class="who"><span class="pill block">Block</span><span class="pill soft">Soft if stale</span><br><span class="lock">Nobody can waive</span></div>
+      </div>
+      <div class="art">
+        <div class="num">A3</div>
+        <div><h3>Equality and accessibility</h3><p>Heat measures within 500 m of the site (10 minutes at an elderly walking pace of 0.8 m/s) or with accessible transport, and never wheelchair-blocked. Every public message in Italian and German, because Bolzano is officially bilingual.</p></div>
+        <div class="who"><span class="pill block">Block</span><span class="pill soft">Soft if access unknown</span><br><span class="lock">Nobody can waive</span></div>
+      </div>
+      <div class="art">
+        <div class="num">A4</div>
+        <div><h3>Environment</h3><p>No extra car traffic into the centre unless the plan also adds a bus, shuttle or bike option.</p></div>
+        <div class="who"><span class="pill block">Block</span><br>The mayor, with a written reason</div>
+      </div>
+      <div class="art">
+        <div class="num">A5</div>
+        <div><h3>Budget</h3><p>Spending above €40,000 for the day is a reserved power. It is not forbidden, but only the mayor can say yes.</p></div>
+        <div class="who"><span class="pill reserved">Reserved</span><br>The mayor</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Who can do what</h2>
+    <div class="powers">
+      <div class="power court"><h3>Orchestrator</h3>
+        <ul class="yes"><li>Ask one clarifying question, if a required field is missing</li><li>Pick the ministries (rule table)</li><li>Merge proposals into plan options</li><li>Overrule a soft objection, with a reason</li></ul>
+        <ul class="no"><li>Skip the critic</li><li>Overrule a block or approve overspend</li></ul></div>
+      <div class="power"><h3>Ministry heads</h3>
+        <ul class="yes"><li>Direct their own staff</li><li>Accept or reject their own facts, with a reason</li><li>Propose measures citing accepted facts</li></ul>
+        <ul class="no"><li>Hide a rejected fact</li><li>Block another ministry or the plan</li></ul></div>
+      <div class="power"><h3>Staff</h3>
+        <ul class="yes"><li>Fetch live data and 7-day series</li><li>Write every result to the ledger</li></ul>
+        <ul class="no"><li>Make judgements (they are code)</li></ul></div>
+      <div class="power court"><h3>Critic, the court</h3>
+        <ul class="yes"><li>Sees only plan, ledger and rules</li><li>Block, citing the article and the fact</li></ul>
+        <ul class="no"><li>Write or change the plan</li><li>Negotiate a block away</li></ul></div>
+      <div class="power mayor"><h3>Human, the mayor</h3>
+        <ul class="yes"><li>Answer the one question</li><li>Approve overspend, waive A4</li></ul>
+        <ul class="no"><li>Waive A1, A2 or A3</li></ul></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>When the human is asked</h2>
+    <div class="triggers">
+      <div class="trig"><h3>Reserved power</h3><div>The preferred plan is over budget, and a legal plan within budget also exists.<div class="q">"Move the concert to 20:00 for €47,500, or keep 16:00 with cooling stations for €18,500?"</div></div></div>
+      <div class="trig"><h3>Article clash</h3><div>Safety (A1) can only be met by spending over budget (A5). There is no legal cheap option.<div class="q">"Approve the overspend, or cancel the event?"</div></div></div>
+      <div class="trig"><h3>Deadlock</h3><div>The critic blocks two plans in a row.<div class="q">"The agents cannot produce a legal plan. How do we proceed?"</div></div></div>
+      <div class="trig"><h3>Missing evidence</h3><div>A rule needs data that is not in the ledger, for example no heat reading.<div class="q">"Critical data is missing. Proceed on assumptions, or wait?"</div></div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>The two-minute demo, and the test behind each moment</h2>
+    <ol class="demo">
+      <li><div><b>Heat wave plus concert.</b> The orchestrator routes to Health and Mobility. Staff pull live data; the Mobility head rejects a broken traffic sensor, and the rejection stays on screen.</div></li>
+      <li><div><b>The critic blocks.</b> Health says "hospitals have capacity" with no source. Red on screen, citing A2.<span class="test">test_unsourced_claim_is_blocked</span></div></li>
+      <li><div><b>The mayor is asked one question.</b> 20:00 is safer but over budget; 16:00 with cooling is legal and cheaper.<span class="test">test_safety_vs_budget_asks_the_mayor</span></div></li>
+      <li><div><b>A judge presses +4 °C.</b> 35 °C becomes 39 °C. Cooling alone is now illegal under A1, so the question changes to "approve the overspend, or cancel".<span class="test">test_plus_four_degrees_makes_cheap_plan_illegal</span></div></li>
+      <li><div><b>Why?</b> Click any line of the final plan to see the agent, the evidence id, the URL and the time.</div></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Who builds what</h2>
+    <div class="team">
+      <div><h3>Jayesh and Claude</h3><p>Orchestrator (routing, merge, escalation, re-plan) and the ministry heads' prompts. <code>backend/orchestrator.py</code>, <code>backend/ministries/</code></p></div>
+      <div><h3>Atul</h3><p>Staff: one module per source, live reading plus 7-day series, snapshot fallback. <code>backend/tools/</code></p></div>
+      <div><h3>Hamed</h3><p>Critic: wraps the constitution checks and adds the model's soft objections. <code>backend/critic.py</code></p></div>
+      <div><h3>Joweria</h3><p>Operator screen: timeline, red blocks, Why?, question box, event buttons. <code>frontend/</code></p></div>
+    </div>
+    <div class="status" aria-label="Milestones">
+      <span>1. Skeleton end to end with fake data</span><span>2. Real data, 7-day series, fact check</span>
+      <span>3. Escalation, clarifying question, re-plan</span><span>4. Operator screen polish, replay mode, demo</span>
+    </div>
+  </section>
+</div>
+
+</html>
