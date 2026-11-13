@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+
+# Runtime output
+logs/
+data/snapshot/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

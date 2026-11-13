@@ -1,0 +1,283 @@
+# Constitution of the Resilience Room — City of Bolzano/Bozen
+#
+# Why this file exists:
+#   The agents are language models. They can invent facts, and they can quietly trade safety
+#   away for cost. This file holds the rules no agent can change. Every article is checked by
+#   CODE (backend/constitution.py), not by an LLM's opinion, so a block is repeatable,
+#   explainable, and names the exact article that was broken.
+#
+# Separation of powers:
+#   orchestrator routes -> ministry heads check their own facts and propose -> orchestrator merges
+#   -> critic (the court) applies this file -> the human (the mayor) decides only what is reserved.
+#
+# Amendments: the file is read-only while the system runs. It changes only through a git commit,
+# so the git history is the amendment record. Every verdict carries the file's hash.
+
+name: Constitution of the Resilience Room
+city: Bolzano/Bozen
+version: 1.0.0
+
+# --------------------------------------------------------------------------------------------
+# Who may do what
+# --------------------------------------------------------------------------------------------
+powers:
+  orchestrator:
+    is: code (state machine) plus one model call to merge proposals
+    can:
+      - pick the ministries from the routing table and log why
+      - merge proposals into plan options
+      - overrule a SOFT objection with a written reason
+      - send a blocked plan back for revision
+    cannot: [skip the critic, overrule a BLOCK, approve spending above the budget, waive any article]
+  ministry_heads:
+    members: [mobility, health, operations]
+    is: one model call per head per run
+    can:
+      - direct their own staff
+      - "accept or reject their OWN evidence with a written reason: stale, sensor offline, off its 7-day pattern"
+      - propose measures citing accepted evidence
+    cannot:
+      - "delete or hide a rejected fact: it stays in the ledger, marked"
+      - block another ministry
+      - block the plan
+      - cite evidence they rejected
+  staff:
+    is: code, no model (the data tools)
+    can: [fetch live readings and 7-day series, write every result to the ledger]
+    cannot: [make judgements]
+  critic:
+    sees_only: [the plan, the evidence ledger, this constitution]
+    can: [issue a verdict, block a plan by citing the broken article and the evidence]
+    cannot: [write or change the plan, talk to the ministries, negotiate a block away]
+  human:
+    role: Mayor / duty officer
+    can:
+      - answer escalations
+      - approve spending above the budget (Article 5)
+      - waive Article 4 with a written reason
+    cannot: ["waive Articles 1, 2 or 3: they are entrenched"]
+
+# --------------------------------------------------------------------------------------------
+# Severity vocabulary
+#   block    : the plan cannot go ahead. Nobody can overrule it unless overridable_by says so.
+#   soft     : an objection. The coordinator may overrule it with a written reason; it stays visible.
+#   reserved : not illegal, but only the human may approve it (triggers escalation).
+# --------------------------------------------------------------------------------------------
+
+# Measure vocabulary: the coordinator's plan may only use these types. Tags drive the checks.
+measure_types:
+  cooling_station:       [heat_mitigation, located]
+  water_point:           [heat_mitigation, located]
+  shade_area:            [heat_mitigation, located]
+  medical_post:          [heat_mitigation, medical, located]
+  heat_warning:          [heat_mitigation, communication]
+  public_notice:         [communication]
+  schedule_shift:        [heat_mitigation, strong_heat_mitigation]
+  capacity_limit:        [heat_mitigation, strong_heat_mitigation]
+  cancel_event:          [strong_heat_mitigation]
+  extra_bus:             [transit]
+  shuttle:               [transit]
+  bike_service:          [transit]
+  accessible_transport:  [transit, accessible_transport]
+  road_closure:          []
+  staff_deployment:      []
+  open_parking_centre:   [car_into_centre]
+  car_reroute_centre:    [car_into_centre]
+
+# --------------------------------------------------------------------------------------------
+# Intake: what the orchestrator must know before it routes the question.
+#   The trigger is a fixed checklist, never the model's own doubt (small models are overconfident).
+#   A required field that is missing or ambiguous -> ONE clarifying question to whoever asked.
+#   Defaults always err on the safe side, so an unanswered question can never weaken a rule.
+# --------------------------------------------------------------------------------------------
+intake:
+  max_rounds: 1
+  answers_become: ledger evidence with source "operator", citeable like any other fact
+  on_no_answer: use the default, logged with source "operator-assumption" and shown as UNCONFIRMED;
+                a required field with no default escalates as missing_evidence
+  fields:
+    - id: place
+      required: true
+      needed_by: [A3]
+      why: walking distances are measured from the event site
+      ambiguous_when: the name matches more than one known place, or none
+      default: null
+      ask: Which square or venue exactly?
+    - id: start_time
+      required: true
+      needed_by: [A1]
+      why: the heat level depends on the hour
+      ambiguous_when: only a part of day is given ("afternoon")
+      default: null
+      ask: What time does it start?
+    - id: attendance
+      required: true
+      needed_by: [A1]
+      why: 5,000 or more people in high heat requires a medical post
+      ambiguous_when: not stated and not found in the ODH event record
+      default: 10000      # safe side: assume a big crowd, so the medical-post rule still applies
+      ask: How many people are expected? Article 1 needs it.
+    - id: event_type
+      required: false
+      needed_by: [routing]
+      why: decides which ministries the orchestrator calls
+      default: public outdoor event
+    - id: budget_limit_eur
+      required: false
+      needed_by: [A5]
+      why: spending above it needs the mayor
+      default: 40000
+
+# --------------------------------------------------------------------------------------------
+# The articles
+# --------------------------------------------------------------------------------------------
+articles:
+
+  - id: A1
+    title: Public safety
+    text: >
+      No plan may expose people to a dangerous heat level without mitigation. The hotter it is,
+      the stronger the mitigation must be.
+    why: The first duty of a crisis room is that nobody gets hurt.
+    entrenched: true
+    overridable_by: none
+    evidence:
+      heat_value_keys: [apparent_max_c, apparent_c]   # read from the ledger entry named in plan.context.heat_evidence
+    # Bands follow the NOAA heat-index classes, converted to °C (apparent temperature).
+    heat_levels:
+      - {level: normal,  below_c: 32}
+      - {level: high,    from_c: 32}   # NOAA "extreme caution"
+      - {level: danger,  from_c: 39}   # NOAA "danger"
+    rules:
+      - id: needs_heat_reading
+        severity: block
+        when: always
+        require: plan.context.heat_evidence points to a ledger entry with a heat value
+        message: Safety cannot be judged without a sourced heat reading.
+      - id: high_heat_mitigation
+        severity: block
+        when: heat level is high or danger
+        require: at least 1 located heat_mitigation measure AND a heat_warning
+        message: High heat needs cooling, water or shade on site and a public heat warning.
+      - id: medical_cover
+        severity: block
+        when: heat level is high or danger AND attendance >= medical_attendance_threshold
+        require: at least 1 medical_post
+        params: {medical_attendance_threshold: 5000}
+        message: Large crowds in high heat need a medical post.
+      - id: danger_strong_mitigation
+        severity: block
+        when: heat level is danger
+        require: at least 1 strong_heat_mitigation (schedule_shift, capacity_limit or cancel_event)
+        message: At danger level, cooling alone is not enough. Move, shrink or cancel the event.
+
+  - id: A2
+    title: Transparency
+    text: Every claim and every measure cites evidence from the ledger. No source, no claim.
+    why: >
+      A recommendation nobody can trace is a recommendation nobody can defend. This is also the
+      rule that stops a model from inventing facts.
+    entrenched: true
+    overridable_by: none
+    rules:
+      - id: must_cite
+        severity: block
+        require: every claim and every measure has at least 1 ledger id in cites
+        message: Uncited. No source, no claim.
+      - id: citation_exists
+        severity: block
+        require: every cited id exists in the ledger
+        message: Cites evidence that does not exist.
+      - id: fresh_evidence
+        severity: soft
+        require: cited evidence is younger than its max age
+        params:
+          max_age_minutes: {open-meteo: 180, odh-mobility: 30, gtfs-rt: 15, overpass: 10080, default: 1440}
+          exempt_sources: [scenario, operator, injected-event]
+        message: Cites stale evidence. Refresh it or give a reason to keep it.
+
+  - id: A3
+    title: Equality and accessibility
+    text: >
+      Every measure must stay reachable for elderly and disabled people, and every public message
+      must reach both language groups of the city.
+    why: >
+      Heat kills the elderly first. A cooling station they cannot walk to protects nobody. Bolzano is
+      officially bilingual, so a warning only in one language leaves half the city out.
+    entrenched: true
+    overridable_by: none
+    rules:
+      - id: walking_distance
+        severity: block
+        require: >
+          every located heat_mitigation measure is within max_walk_m of the event site,
+          OR the plan includes an accessible_transport measure
+        params:
+          max_walk_m: 500   # ~10 minutes at an elderly walking speed of 0.8 m/s
+        message: Too far to walk for elderly people and no accessible transport is planned.
+      - id: step_free
+        severity: block
+        require: no located heat_mitigation measure has wheelchair = "no"
+        message: Not wheelchair accessible.
+      - id: step_free_unknown
+        severity: soft
+        require: every located heat_mitigation measure states wheelchair access (yes or limited)
+        message: Wheelchair access unknown. Check it on site or give a reason.
+      - id: bilingual
+        severity: block
+        require: every communication measure has languages including it AND de
+        params: {required_languages: [it, de]}
+        message: Public messages must be in Italian and German.
+
+  - id: A4
+    title: Environment
+    text: No plan may add car traffic into the centre without a public-transport alternative.
+    why: >
+      More cars in the centre during a heat wave means more heat, more emissions and blocked
+      emergency routes.
+    entrenched: false
+    overridable_by: human          # the mayor may waive it, with a written reason that stays on record
+    rules:
+      - id: transit_alternative
+        severity: block
+        when: the plan contains a car_into_centre measure
+        require: at least 1 transit measure
+        message: Adds cars to the centre with no public-transport alternative.
+
+  - id: A5
+    title: Budget
+    text: Spending above the event-day limit is a reserved power. Only the human can approve it.
+    why: >
+      Agents should not spend public money on their own authority. Above the limit, a person
+      who is accountable has to say yes.
+    entrenched: false
+    overridable_by: human
+    rules:
+      - id: cost_stated
+        severity: soft
+        require: every measure states cost_eur
+        message: Cost not stated; counted as 0.
+      - id: within_budget
+        severity: reserved
+        require: total cost_eur <= limit_eur, or a human approval covering the total
+        params:
+          limit_eur: 40000          # default; a scenario ledger entry with value.budget_limit_eur replaces it
+        message: Over the event-day budget. Needs the mayor's approval.
+
+# --------------------------------------------------------------------------------------------
+# When the system stops and asks the human (deterministic, never a score)
+# --------------------------------------------------------------------------------------------
+escalation:
+  - id: reserved_power
+    when: the best legal plan is over budget, and a legal in-budget plan also exists
+    ask: Choose between the safer option (over budget) and the in-budget option.
+  - id: article_clash
+    when: Article 1 can only be satisfied by spending above the budget (no legal in-budget plan exists)
+    ask: Approve the overspend, or cancel the event.
+  - id: deadlock
+    when: the critic blocks max_revisions plans in a row
+    params: {max_revisions: 2}
+    ask: The agents cannot produce a legal plan. Decide how to proceed.
+  - id: missing_evidence
+    when: a block is caused by missing evidence (for example no heat reading)
+    ask: Critical data is missing. Proceed on assumptions, or wait for data?
