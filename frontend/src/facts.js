@@ -3,6 +3,7 @@ const km = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`);
 const short = (s, n = 18) => (s && s.length > n ? `${s.slice(0, n - 1).trim()}…` : s || "");
 
 export function factLabel(ev) {
+  if (ev.label) return ev.label;
   const v = ev.value || {};
   switch (v.kind) {
     case "heat_peak": return `${v.apparent_max_c}°C peak at ${v.at}`;

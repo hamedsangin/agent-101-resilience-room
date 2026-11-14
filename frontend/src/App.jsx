@@ -32,10 +32,11 @@ export default function App() {
   // what the map needs to know about the event site
   const view = useMemo(() => {
     const fs = Object.values(room.facts);
-    const heatFact = fs.filter((f) => !f.rejected && typeof f.value?.apparent_max_c === "number").at(-1);
-    const heat = heatFact ? heatFact.value.apparent_max_c : null;
+    const heatOf = (v) => (typeof v?.apparent_max_c === "number" ? v.apparent_max_c : typeof v?.window_max_apparent_temperature_c === "number" ? v.window_max_apparent_temperature_c : null);
+    const heatFact = fs.filter((f) => !f.rejected && heatOf(f.value) != null).at(-1);
+    const heat = heatFact ? heatOf(heatFact.value) : null;
     const crowd = room.intake.attendance?.value ?? fs.find((f) => f.value?.attendance)?.value.attendance ?? null;
-    const site = [crowd ? `${Number(crowd).toLocaleString("en-GB")} people` : null, heat != null ? `feels like ${heat}°C` : null].filter(Boolean).join(" · ") || (room.question ? "the event site" : "");
+    const site = [crowd ? `${Number(crowd).toLocaleString("en-GB")} people` : null, heat != null ? `feels like ${heat}°C` : null].filter(Boolean).join(" · ") || (room.question ? "asked the room" : "");
     return { ...room, heat, site };
   }, [room]);
 

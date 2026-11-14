@@ -9,7 +9,11 @@ const article = (id) => `Article ${String(id || "").replace("A", "")} · ${ARTIC
 // A ledger id as a chip: hover to read the fact it stands for.
 function Cite({ id, room }) {
   const f = room.facts[id];
-  return <span className={`cite ${factTone(f)}`} title={f ? `${f.summary}\nSource: ${f.source}` : id}>{id}{f ? ` · ${f.label}` : ""}</span>;
+  const title = f ? `${f.summary}\nSource: ${f.source}${f.url ? `\n${f.url}` : ""}` : id;
+  const body = <>{id}{f ? ` · ${f.label}` : ""}</>;
+  return f?.url
+    ? <a className={`cite ${factTone(f)}`} title={title} href={f.url} target="_blank" rel="noreferrer">{body}</a>
+    : <span className={`cite ${factTone(f)}`} title={title}>{body}</span>;
 }
 
 function Who({ item, onAgent }) {
@@ -59,7 +63,8 @@ export function Msg({ item, room, me, onAgent }) {
       return (
         <div className={`quiet fact-row ${factTone(f)}`}>
           <span className="q-id">{f.id}</span>
-          <span className="q-text">{f.summary}{f.why && <small>{f.rejected ? "Thrown out: " : "Kept: "}{f.why}</small>}</span>
+          <span className="q-text">{f.summary}{f.why && <small>{f.rejected ? "Thrown out: " : "Kept: "}{f.why}</small>}
+            <small className="q-src">Source: {f.url ? <a href={f.url} target="_blank" rel="noreferrer">{f.source}</a> : f.source}{f.live ? ", fetched live" : ", saved copy or assumption"}</small></span>
           <span className="q-tag">{factTag(f)}</span>
         </div>
       );

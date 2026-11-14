@@ -60,7 +60,7 @@ export default function AgentScreen({ id, origin, closing, room, constitution, o
             <ul>
               {facts.map((f) => (
                 <li key={f.id} className={f.rejected ? "rejected" : f.live ? "live" : "notlive"} title={f.why || f.summary}>
-                  <span>{f.id}</span><b>{f.label}</b><em>{f.rejected ? "thrown out" : f.live ? "live" : "what-if"}</em>
+                  <span>{f.id}</span><b>{f.label}{f.source && <small className="as-src">{f.url ? <a href={f.url} target="_blank" rel="noreferrer">{f.source}</a> : f.source}</small>}</b><em>{f.rejected ? "thrown out" : f.live ? "live" : "what-if"}</em>
                 </li>
               ))}
             </ul>

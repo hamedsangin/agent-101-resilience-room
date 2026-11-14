@@ -15,6 +15,7 @@ const fresh = () => ({
   intake: {},
   ask: null,            // a question waiting for the mayor or the operator
   final: null, news: null, diff: null,
+  place: null,          // where it happened: {name, lat, lon, radius_m, threat, found}
   speaker: null, line: "", lineSeq: 0, pulse: null, count: 0,
 });
 
@@ -67,10 +68,11 @@ function reduce(s, e) {
     case "route":
       n.departments = to.filter((d) => DEPTS.has(d));
       n.skipped = e.skipped || [];
+      if (e.site && typeof e.site.lat === "number") n.place = e.site;
       n.stage = 2;
       n.status.orchestrator = `calls ${n.departments.length} ministr${n.departments.length === 1 ? "y" : "ies"}`;
       n.departments.forEach((d) => { n.status[d] = "called"; n.tone[d] = ""; });
-      say(`Calls ${andList(n.departments.map(nameOf))}.`, { rule: e.rule, skipped: n.skipped });
+      say(`Calls ${andList(n.departments.map(nameOf))}.${e.site?.found ? ` Incident at ${e.site.name}.` : ""}`, { rule: e.rule, skipped: n.skipped, model: e.model });
       break;
     case "task":
       n.stage = 2;
@@ -139,12 +141,16 @@ function reduce(s, e) {
         : `"${plan(e.plan_id)}" is legal but over budget. Only the mayor may approve it.`;
       n.status.critic = v.status === "block" ? "blocked a plan" : v.status === "pass" ? "plan is legal" : "the mayor must approve";
       n.tone.critic = v.status === "block" ? "bad" : v.status === "pass" ? "good" : "ask";
-      say(text, { tone: n.tone.critic, findings: list(v.findings), verdict: { status: v.status, total: v.total_cost_eur, heat_c: v.heat_c, heat_level: v.heat_level, hash: v.constitution_hash || v.hash } });
+      say(text, { model: "critic", tone: n.tone.critic, findings: list(v.findings), verdict: { status: v.status, total: v.total_cost_eur, heat_c: v.heat_c, heat_level: v.heat_level, hash: v.constitution_hash || v.hash } });
       break;
     }
     case "objection":
-      n.status.critic = "gave soft advice";
-      say(`Advice, not a block: ${e.text}`, { model: "critic" });
+      n.status.critic = e.binding ? "raised a binding objection" : "gave soft advice";
+      say(e.binding ? `Binding objection. ${e.text}` : `Advice, not a block. ${e.text}`, { model: "critic", tone: e.binding ? "bad" : "" });
+      break;
+    case "audit":
+      quiet = true;
+      say(e.text, { model: "critic" });
       break;
     case "overrule":
       n.status.orchestrator = "overruled soft advice";

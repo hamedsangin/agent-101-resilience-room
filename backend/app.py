@@ -395,6 +395,87 @@ def create_run(req: RunRequest) -> dict[str, Any]:
 
 BUDGET_LIMIT_EUR = 40000.0
 
+# The public API behind each fact source, so an operator can open the source of any claim.
+SOURCE_URLS = {
+    "open-meteo": "https://api.open-meteo.com/v1/forecast?latitude=46.4983&longitude=11.3548&hourly=temperature_2m,apparent_temperature,uv_index&timezone=Europe/Rome",
+    "odh-meteo": "https://tourism.api.opendatahub.com/v1/Weather?language=en",
+    "odh-mobility": "https://mobility.api.opendatahub.com/v2/flat",
+    "odh-tourism": "https://tourism.api.opendatahub.com/v1/Event",
+    "gtfs": "https://gtfs.api.opendatahub.com/v1/realtime/sta-time-tables",
+    "overpass": "https://overpass-api.de/api/interpreter",
+    "odh-hydro": "https://mobility.api.opendatahub.com/v2/flat/MeteoStation",
+}
+# Short labels that fit on the map, per sub-department.
+FACT_LABELS = {
+    "weather": lambda v: f"Feels like {v.get('window_max_apparent_temperature_c')}°C" if v.get("window_max_apparent_temperature_c") is not None else "Weather forecast",
+    "meteo": lambda v: f"{v.get('ground_stations_count', '?')} weather stations",
+    "medical": lambda v: "Hospitals + ER (assumed)",
+    "traffic": lambda v: f"Traffic {str(v.get('status', '')).lower()}".strip(),
+    "transit": lambda v: f"Buses {v.get('average_delay_minutes', '?')} min late",
+    "parking": lambda v: f"{v.get('total_free_spaces', '?')} parking spaces free",
+    "events": lambda v: "Event registry",
+    "venues": lambda v: "Fountains + shelters",
+    "civil_protection": lambda v: "Depot list (assumed)",
+    "hydro": lambda v: "River level",
+}
+
+
+def _norm_findings(pv: dict[str, Any]) -> list[dict[str, Any]]:
+    """The court's findings as the UI reads them: one entry per article the plan fails, with the court's words."""
+    import re as _re
+    verdict = pv.get("verdict", "pass")
+    checked = pv.get("articles_checked") or {}
+    failing = [k.split("_")[0] for k, v in checked.items() if str(v).lower() not in ("pass", "ok", "true")]
+    severity = "block" if verdict == "block" else "reserved"
+    out = []
+    for f in pv.get("findings") or []:
+        if isinstance(f, dict):
+            out.append(f)
+            continue
+        s = str(f)
+        low = s.lower()
+        coded = _re.match(r"\s*(A[1-5])\b", s)            # the constitution's code checks start with the article
+        if coded and any(b in low for b in ("has no evidence", "non-existent", "rejected by ministry", "requires", "must be", "adds car traffic", "exceeds")):
+            reserved = "exceeds" in low or "must_cite" in low
+            out.append({"article": coded.group(1), "severity": "reserved" if reserved else severity, "status": "open", "message": s.split(":", 1)[-1].strip()})
+            continue
+        m = _re.search(r"\b(A[1-5])\b", s)
+        art = m.group(1) if m else None
+        if art in failing:
+            out.append({"article": art, "severity": severity, "status": "open", "message": s})
+    for art in failing:
+        if not any(x.get("article") == art for x in out):
+            out.append({"article": art, "severity": severity, "status": "open", "message": "The court found this article not met."})
+    return out
+
+
+def _source_url(source: str) -> str:
+    for key, url in SOURCE_URLS.items():
+        if source and source.startswith(key):
+            return url
+    return ""
+
+
+def _llm_event(conn: Any, ref: Any, agent: str, seq: float, time_str: str) -> list[dict[str, Any]]:
+    """The exact prompt and reply behind a model-written step (ref '#<agent_responses.id>')."""
+    if not (isinstance(ref, str) and ref.startswith("#") and ref[1:].isdigit()):
+        return []
+    row = conn.execute("SELECT prompt, output, model, latency_ms FROM agent_responses WHERE id = ?", (int(ref[1:]),)).fetchone()
+    if not row:
+        return []
+    return [{
+        "seq": seq,
+        "ts": time_str,
+        "type": "llm.call",
+        "from": agent,
+        "agent": agent,
+        "model": row["model"],
+        "system": "",
+        "user": row["prompt"] or "",
+        "response": row["output"] or "",
+        "latency_s": round((row["latency_ms"] or 0) / 1000, 1),
+    }]
+
 
 def _norm_measures(ms: Any) -> list[dict[str, Any]]:
     """Measures as the frontend reads them: every measure has cost_eur."""
@@ -403,6 +484,8 @@ def _norm_measures(ms: Any) -> list[dict[str, Any]]:
         if isinstance(m, dict):
             m = dict(m)
             m.setdefault("cost_eur", m.get("estimated_cost_eur") or 0)
+            m.setdefault("id", f"M{len(out) + 1}")
+            m.setdefault("summary", m.get("title") or m.get("description") or "")
             out.append(m)
     return out
 
@@ -535,7 +618,8 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
             "evidence": {
                 "id": ref or p.get("id", f"E_{seq}"),
                 "source": source,
-                "url": p.get("url", ""),
+                "url": p.get("url") or _source_url(source),
+                "label": FACT_LABELS.get(sub_dept, lambda v: "")(val if isinstance(val, dict) else {}),
                 "fetched_at": time_str,
                 "summary": summary,
                 "value": val,
@@ -545,6 +629,10 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
         })
 
     elif ev_type == "route":
+        from backend.geocode import locate
+        checklist = p.get("checklist", {}) or {}
+        site = locate(checklist.get("place"), checklist.get("threat_type"))
+        events.extend(_llm_event(conn, ref, "orchestrator", seq - 0.5, time_str))
         depts = p.get("selected_departments", ["health", "mobility", "operations"])
         rule = p.get("routing_reason", "Hazard scenario routed across specialized departments")
         events.append({
@@ -556,11 +644,28 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
             "rule": rule,
             "text": f"Calls {len(depts)} ministries.",
             "grounds": rule,
-            "cites": ["E1"],
+            "site": site,
+            "model": "orchestrator",
         })
 
     elif ev_type == "proposal":
         measures = _norm_measures(p.get("measures") or p.get("proposed_measures"))
+        for i, rv in enumerate(p.get("reviewed_evidence") or []):
+            if not isinstance(rv, dict) or not rv.get("id"):
+                continue
+            rejected = rv.get("status") == "rejected"
+            events.append({
+                "seq": seq - 0.6 + i / 100,
+                "ts": time_str,
+                "type": "evidence.review",
+                "from": actor,
+                "to": "orchestrator",
+                "evidence_id": rv["id"],
+                "decision": "reject" if rejected else "accept",
+                "grounds": rv.get("reason") or ("Checked against the scenario and kept." if not rejected else "Thrown out."),
+            })
+        events.extend(_llm_event(conn, ref, actor, seq - 0.2, time_str))
+        cites = sorted({c for m in measures for c in (m.get("cites") or []) if isinstance(c, str)})
         events.append({
             "seq": seq,
             "ts": time_str,
@@ -568,6 +673,7 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
             "from": actor,
             "to": "orchestrator",
             "measures": measures,
+            "cites": cites,
             "revision": p.get("revision", 1),
             "text": p.get("findings") or f"Proposes {len(measures)} measures.",
             "note": p.get("routing_reason", ""),
@@ -575,6 +681,13 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
         })
 
     elif ev_type in ("plan", "plan.merged"):
+        if isinstance(ref, str) and (ref == "P1" or ref.startswith("P1_rev")):
+            rev = int(ref.split("_rev")[1]) if "_rev" in ref else 0
+            mk = conn.execute(
+                "SELECT made_by FROM plans WHERE question_id = ? AND id = 'P1' AND revision = ?", (q_id, rev)
+            ).fetchone()
+            if mk and mk["made_by"]:
+                events.extend(_llm_event(conn, f"#{mk['made_by']}", "orchestrator", seq - 0.5, time_str))
         plan_id = p.get("id", ref or "P1")
         label = p.get("name", p.get("label", f"Option {plan_id}"))
         measures = _norm_measures(p.get("measures"))
@@ -595,8 +708,31 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
             "model": "orchestrator",
         })
 
+    elif ev_type == "audit":
+        dept = p.get("department_audited", "")
+        defects = [d for d in (p.get("defects") or []) if isinstance(d, dict)]
+        events.extend(_llm_event(conn, ref, "critic", seq - 0.2, time_str))
+        if not defects:
+            events.append({
+                "seq": seq, "ts": time_str, "type": "audit", "from": "critic", "to": dept,
+                "text": f"Auditor-General: {dept} proposal cleared, every measure cites accepted evidence.",
+            })
+        else:
+            binding = p.get("verdict") == "return_binding"
+            detail = " ".join(d.get("detail", "") for d in defects)
+            events.append({
+                "seq": seq, "ts": time_str, "type": "objection", "from": "critic", "to": dept,
+                "binding": binding, "text": f"Auditor-General on {dept}: {detail}",
+            })
+            if not binding:
+                events.append({
+                    "seq": seq + 0.1, "ts": time_str, "type": "overrule", "from": "orchestrator", "to": "critic",
+                    "text": "Advisory only, so the proposal goes ahead. The objection stays on record.",
+                })
+
     elif ev_type == "verdict":
         plan_verdicts = p.get("plan_verdicts", [])
+        events.extend(_llm_event(conn, ref, "critic", seq - 0.5, time_str))
         if plan_verdicts:
             totals = {k: v["total"] for k, v in _latest_plans(conn, q_id).items()}
             for i, pv in enumerate(plan_verdicts):
@@ -612,7 +748,7 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
                     "verdict": {
                         "status": v_stat,
                         "total_cost_eur": pv.get("total_cost_eur") or totals.get(p_id, 0.0),
-                        "findings": pv.get("findings", []),
+                        "findings": _norm_findings(pv),
                         "constitution_hash": get_constitution_hash(),
                     },
                 })
@@ -703,7 +839,7 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
         judged = conn.execute(
             "SELECT 1 FROM events WHERE question_id = ? AND type = 'verdict' AND seq > ? AND seq < ?", (q_id, last_plan, seq)
         ).fetchone()
-        if status == "done" and not judged:
+        if status in ("done", "deadlock") and not judged:
             latest = {}
             for row in conn.execute(
                 "SELECT id, verdict, total_cost_eur FROM plans WHERE question_id = ? ORDER BY revision", (q_id,)
@@ -741,6 +877,23 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
                 "from": "orchestrator",
                 "status": "deadlock",
                 "text": "No plan passed the constitution after the revision rounds. A human must take over.",
+            })
+            # stop and ask the one question only the mayor may answer
+            events.append({
+                "seq": seq + 0.2,
+                "ts": time_str,
+                "type": "escalation",
+                "from": "critic",
+                "to": "human",
+                "id": f"deadlock_{q_id}",
+                "text": "The ministries could not fix the court's objections in two revision rounds. "
+                        "Approve one plan on your own authority, or reject both?",
+                "options": [
+                    {"plan_id": pid, "label": f"{pid}: {pl['label']}", "total_cost_eur": pl["total"],
+                     "over_budget_by": max(0.0, pl["total"] - BUDGET_LIMIT_EUR)}
+                    for pid, pl in sorted(_latest_plans(conn, q_id).items())
+                ],
+                "extra_options": [{"id": "reject", "label": "Reject both plans"}],
             })
         # needs_human: nothing to add, the escalation already put the question to the mayor
 

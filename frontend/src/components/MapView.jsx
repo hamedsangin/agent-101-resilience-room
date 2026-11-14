@@ -117,13 +117,13 @@ function addLayers(map, city) {
 
 // Put the seven actors inside the free part of the screen: under the header, above the hologram.
 // fitBounds ignores the pitch, so the frame is found by projecting the real points and correcting.
-function frame(map) {
+function frame(map, extra = null) {
   const box = map.getContainer();
   const w = box.clientWidth, h = box.clientHeight;
   const x0 = w * 0.072, x1 = w * 0.925, y0 = h * 0.37, y1 = h * 0.63;
   map.jumpTo({ center: [11.3495, 46.4985], zoom: 14.8, ...CAMERA });
   const span = () => {
-    const pts = ORDER.map((id) => map.project(AGENTS[id].at));
+    const pts = ORDER.map((id) => map.project(AGENTS[id].at)).concat(extra ? [map.project(extra)] : []);
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
     return { minx: Math.min(...xs), maxx: Math.max(...xs), miny: Math.min(...ys), maxy: Math.max(...ys) };
   };
@@ -183,6 +183,8 @@ export default function MapView({ room, mode, onAgent }) {
   const factMarkers = useRef(new Map());
   const raf = useRef(0);
   const seen = useRef(0);
+  const incident = useRef(null);
+  const focus = useRef(null);
 
   // ---- the map, once
   useEffect(() => {
@@ -212,7 +214,7 @@ export default function MapView({ room, mode, onAgent }) {
         document.documentElement.dataset.map = "ready";
       });
     })();
-    const onResize = () => { if (mapRef.current?.loaded()) frame(mapRef.current); };
+    const onResize = () => { if (mapRef.current?.loaded()) frame(mapRef.current, focus.current); };
     window.addEventListener("resize", onResize);
     return () => { dead = true; window.removeEventListener("resize", onResize); cancelAnimationFrame(raf.current); map?.remove(); mapRef.current = null; };
   }, []);
@@ -283,15 +285,45 @@ export default function MapView({ room, mode, onAgent }) {
     }
   }, [room.facts, pins]);
 
+  // ---- where it happened: the zone and a marker move to the place named in the question
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !pins || !map.getSource("rr-zone")) return;
+    const pl = room.place;
+    const c = pl ? [pl.lon, pl.lat] : SITE;
+    const r = pl?.radius_m || 0;
+    const rx = r ? r / (111320 * Math.cos((c[1] * Math.PI) / 180)) : 0.0021;
+    const ry = r ? r / 110540 : 0.00145;
+    map.getSource("rr-zone").setData({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring(c, rx, ry)] } });
+    if (!pl) {
+      incident.current?.remove();
+      incident.current = null;
+      if (focus.current) { focus.current = null; frame(map); }
+      return;
+    }
+    if (!incident.current) {
+      const host = document.createElement("div");
+      host.innerHTML = '<div class="incident"><i></i><span></span></div>';
+      incident.current = new maplibregl.Marker({ element: host }).setLngLat(c).addTo(map);
+    } else incident.current.setLngLat(c);
+    const wide = r >= 1000;
+    const what = /heat/i.test(pl.threat) ? "Heat wave" : /flood|rain/i.test(pl.threat) ? "Flood" : "Incident";
+    incident.current.getElement().querySelector("span").textContent =
+      wide ? `${what} area: ${pl.found ? "around " + pl.name : "Bolzano"} (estimate)` : pl.found ? `${what}: ${pl.name}` : `${what}: place not given, city centre`;
+    focus.current = wide ? null : c;
+    frame(map, focus.current);
+  }, [room.place, pins]);
+
   // ---- the event site changes colour with the heat
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !pins || !map.getLayer("rr-zone-fill")) return;
-    const c = room.heat == null ? "#22d3ee" : room.heat >= 39 ? "#ff3b4e" : room.heat >= 32 ? "#ff8a2f" : "#22d3ee";
+    const spot = room.place && !/heat/i.test(room.place.threat || "");     // an accident, a broken bridge, a flood: red
+    const c = spot ? "#ff3b4e" : room.heat == null ? "#22d3ee" : room.heat >= 39 ? "#ff3b4e" : room.heat >= 32 ? "#ff8a2f" : "#22d3ee";
     map.setPaintProperty("rr-zone-fill", "fill-color", c);
-    map.setPaintProperty("rr-zone-fill", "fill-opacity", room.heat >= 39 ? 0.3 : room.heat >= 32 ? 0.2 : 0.1);
+    map.setPaintProperty("rr-zone-fill", "fill-opacity", spot ? 0.22 : room.heat >= 39 ? 0.3 : room.heat >= 32 ? 0.2 : 0.1);
     map.setPaintProperty("rr-zone-line", "line-color", c);
-  }, [room.heat, pins]);
+  }, [room.heat, room.place, pins]);
 
   return (
     <div className="map-wrap">
