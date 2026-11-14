@@ -53,3 +53,41 @@ def test_api_run_and_answer_and_inject(client: TestClient):
     assert ans_res.status_code == 200
     assert ans_res.json()["status"] == "success"
     assert ans_res.json()["choice"] == "P1"
+
+
+def test_api_answer_custom_human_directive(client: TestClient):
+    # Start a run
+    client.post("/api/run", json={"question": "Accident in Viale Druso with traffic block", "force_fallback": True})
+
+    # Mayor enters custom executive prompt
+    custom_directive = "Authorize €10,000 emergency fund and deploy Civil Protection marshals to Via Druso"
+    ans_res = client.post(
+        "/api/answer",
+        json={
+            "escalation_id": "esc_deadlock",
+            "choice": "custom_directive",
+            "reason": custom_directive,
+        },
+    )
+    assert ans_res.status_code == 200
+    data = ans_res.json()
+    assert data["status"] == "success"
+    assert data["action"] == "approve"
+
+
+def test_api_answer_reject_stand_down(client: TestClient):
+    # Start a run
+    client.post("/api/run", json={"question": "Severe weather alert", "force_fallback": True})
+
+    ans_res = client.post(
+        "/api/answer",
+        json={
+            "escalation_id": "esc_deadlock",
+            "choice": "reject",
+            "reason": "Mayor stood down operations",
+        },
+    )
+    assert ans_res.status_code == 200
+    data = ans_res.json()
+    assert data["status"] == "success"
+    assert data["action"] == "reject"

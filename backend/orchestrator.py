@@ -619,8 +619,33 @@ def run_orchestration(
     start_all = time.perf_counter()
     threat = detect_scenario_threat(question_text)
 
+    # Automatically extract place if not explicitly given
+    extracted_place = "Bolzano/Bozen"
+    q_lower = question_text.lower()
+    for key, name in [
+        ("druso", "Viale Druso"),
+        ("talvera", "Prati del Talvera"),
+        ("walther", "Piazza Walther"),
+        ("verdi", "Piazza Verdi"),
+        ("stazione", "Stazione Bolzano"),
+        ("ospedale", "Ospedale San Maurizio"),
+        ("san maurizio", "Ospedale San Maurizio"),
+        ("tribunale", "Piazza Tribunale"),
+        ("mazzini", "Piazza Mazzini"),
+        ("fiera", "Fiera Bolzano"),
+        ("europa", "Viale Europa"),
+        ("roma", "Via Roma"),
+        ("corridoni", "Via Corridoni"),
+        ("dante", "Piazza Dante"),
+        ("resia", "Via Resia"),
+        ("museion", "Museion"),
+    ]:
+        if key in q_lower:
+            extracted_place = name
+            break
+
     intake = intake_data or {
-        "place": "Bolzano/Bozen",
+        "place": extracted_place,
         "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "start_time": "16:00",
         "duration_h": 6,
@@ -628,6 +653,8 @@ def run_orchestration(
         "threat_type": threat,
         "budget_limit_eur": 40000.0,
     }
+    if "place" not in intake or intake["place"] == "Bolzano/Bozen":
+        intake["place"] = extracted_place
 
     budget_limit = float(intake.get("budget_limit_eur", 40000.0))
     c_hash = get_constitution_hash()
@@ -1160,12 +1187,55 @@ def run_orchestration(
         has_needs_human = any(
             pv.get("verdict") == "needs_human" for pv in critic_out.get("plan_verdicts", [])
         ) or overall_verdict == "needs_human"
-        if has_needs_human:
-            final_status = "needs_human"
-        elif overall_verdict == "pass":
+
+        blocker_reasons: list[str] = []
+        for pv in critic_out.get("plan_verdicts", []):
+            pid = pv.get("plan_id", "Plan")
+            f_list = pv.get("findings", [])
+            bad_findings = [
+                f for f in f_list
+                if any(term in f.lower() for term in ["block", "exceed", "violate", "fails", "fail", "no evidence", "uncited", "needs_human"])
+            ]
+            if not bad_findings and f_list:
+                bad_findings = f_list
+            if bad_findings:
+                blocker_reasons.append(f"{pid}: " + " | ".join(bad_findings))
+
+        if overall_verdict == "pass" and not has_needs_human:
             final_status = "done"
         else:
-            final_status = "deadlock"
+            final_status = "needs_human"
+            why_text = "\n".join(blocker_reasons) if blocker_reasons else "All proposed plans violated constitutional articles after revision rounds."
+            esc_options = []
+            for pl in plans_list:
+                esc_options.append({
+                    "plan_id": pl["id"],
+                    "label": f"Override Court & Enforce {pl['id']} ({pl.get('name', 'Plan')})",
+                    "total_cost_eur": pl.get("total_cost_eur", 0.0),
+                    "over_budget_by": max(0.0, float(pl.get("total_cost_eur", 0.0)) - budget_limit),
+                })
+
+            emit_event(
+                conn=conn,
+                question_id=question_id,
+                actor="critic",
+                event_type="escalation",
+                ref="escalation:deadlock" if overall_verdict != "needs_human" else "escalation:budget",
+                payload={
+                    "question": (
+                        "No plan passed the constitution after the revision rounds. A human must take over."
+                        if overall_verdict != "needs_human"
+                        else "Article 5 budget limit exceeded. The Mayor must decide."
+                    ),
+                    "why": why_text,
+                    "blockers": blocker_reasons,
+                    "options": esc_options,
+                    "extra_options": [
+                        {"id": "reject", "label": "Cancel / Stand Down Operations"}
+                    ],
+                    "allow_custom_directive": True,
+                },
+            )
 
         conn.execute("UPDATE questions SET status = ? WHERE id = ?", (final_status, question_id))
         conn.commit()
@@ -1182,6 +1252,7 @@ def run_orchestration(
                 "overall_verdict": overall_verdict,
                 "revisions_count": revision_round,
                 "duration_ms": total_duration_ms,
+                "why": blocker_reasons,
             },
         )
 
@@ -1558,12 +1629,50 @@ def inject_event_and_replan(
             pv.get("verdict") == "needs_human" for pv in critic_out.get("plan_verdicts", [])
         ) or overall_verdict == "needs_human"
 
-        if has_needs_human:
-            final_status = "needs_human"
-        elif overall_verdict == "pass":
+        blocker_reasons: list[str] = []
+        for pv in critic_out.get("plan_verdicts", []):
+            pid = pv.get("plan_id", "Plan")
+            f_list = pv.get("findings", [])
+            bad_findings = [
+                f for f in f_list
+                if any(term in f.lower() for term in ["block", "exceed", "violate", "fails", "fail", "no evidence", "uncited", "needs_human"])
+            ]
+            if not bad_findings and f_list:
+                bad_findings = f_list
+            if bad_findings:
+                blocker_reasons.append(f"{pid}: " + " | ".join(bad_findings))
+
+        if overall_verdict == "pass" and not has_needs_human:
             final_status = "done"
         else:
-            final_status = "deadlock"
+            final_status = "needs_human"
+            why_text = "\n".join(blocker_reasons) if blocker_reasons else "All proposed plans violated constitutional articles after news injection."
+            esc_options = []
+            for pl in plans_list:
+                esc_options.append({
+                    "plan_id": pl["id"],
+                    "label": f"Override Court & Enforce {pl['id']} ({pl.get('name', 'Plan')})",
+                    "total_cost_eur": pl.get("total_cost_eur", 0.0),
+                    "over_budget_by": max(0.0, float(pl.get("total_cost_eur", 0.0)) - 40000.0),
+                })
+
+            emit_event(
+                conn=conn,
+                question_id=question_id,
+                actor="critic",
+                event_type="escalation",
+                ref="escalation:replan_deadlock",
+                payload={
+                    "question": "No plan passed the constitution after the injected event. A human must take over.",
+                    "why": why_text,
+                    "blockers": blocker_reasons,
+                    "options": esc_options,
+                    "extra_options": [
+                        {"id": "reject", "label": "Cancel / Stand Down Operations"}
+                    ],
+                    "allow_custom_directive": True,
+                },
+            )
 
         conn.execute("UPDATE questions SET status = ? WHERE id = ?", (final_status, question_id))
         conn.commit()
@@ -1579,6 +1688,7 @@ def inject_event_and_replan(
                 "overall_verdict": overall_verdict,
                 "revisions_count": new_rev,
                 "injected_event": headline,
+                "why": blocker_reasons,
             },
         )
 

@@ -167,8 +167,18 @@ function reduce(s, e) {
       n.tone.critic = "ask";
       n.status.human = "must decide";
       n.tone.human = "ask";
-      n.ask = { kind: "mayor", id: e.id, text: e.text || e.ask, options: list(e.options), extra: list(e.extra_options), seq: e.seq };
-      say(e.text || e.ask, { tone: "ask", options: list(e.options), extra: list(e.extra_options) });
+      n.ask = {
+        kind: "mayor",
+        id: e.id,
+        text: e.text || e.ask,
+        why: e.why || null,
+        blockers: list(e.blockers),
+        options: list(e.options),
+        extra: list(e.extra_options),
+        allow_custom: e.allow_custom_directive ?? true,
+        seq: e.seq,
+      };
+      say(e.text || e.ask, { tone: "ask", grounds: e.why, options: list(e.options), extra: list(e.extra_options) });
       break;
     case "escalation.withdrawn":
       n.ask = null;
@@ -177,9 +187,19 @@ function reduce(s, e) {
     case "human.decision":
       n.stage = 4;
       n.ask = null;
-      n.status.human = `chose ${e.choice === "cancel" ? "to cancel" : plan(e.choice)}`;
-      n.tone.human = "good";
-      say(e.choice === "cancel" ? "I cancel the event." : `I choose: ${plan(e.choice)}.`, { tone: "good" });
+      if (e.choice === "cancel" || e.choice === "reject") {
+        n.status.human = "cancelled the event";
+        n.tone.human = "bad";
+        say("I cancel the event.", { tone: "bad" });
+      } else if (e.choice === "custom_directive" || String(e.choice).includes("custom")) {
+        n.status.human = "issued executive directive";
+        n.tone.human = "good";
+        say(`Executive directive: ${e.reason ? e.reason.replace(/^Mayor Executive Directive:\s*/i, "") : "Direct municipal intervention applied."}`, { tone: "good" });
+      } else {
+        n.status.human = `chose ${plan(e.choice)}`;
+        n.tone.human = "good";
+        say(`I choose: ${plan(e.choice)}.`, { tone: "good" });
+      }
       break;
     case "inject":
       n.news = { text: e.text, seq: e.seq };

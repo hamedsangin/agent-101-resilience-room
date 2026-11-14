@@ -12,6 +12,49 @@ export const AGENTS = {
   human:        { name: "Mayor",        role: "accountable human, decides", place: "Town Hall",                   branch: "mayor",      big: true,  color: "#ffb020", at: [11.3567, 46.4994], lift: 84, side: "r", pop: "c" },
 };
 
+// Known locations across Bolzano so an incident anywhere (e.g. Viale Druso, Talvera, Fiera, etc.)
+// dynamically moves the event site and the "The people" pin to the actual coordinates!
+export const BOLZANO_LOCATIONS = {
+  "druso": { name: "Viale Druso", place: "Viale Druso", at: [11.3355, 46.4952] },
+  "viale druso": { name: "Viale Druso", place: "Viale Druso", at: [11.3355, 46.4952] },
+  "via druso": { name: "Via Druso", place: "Via Druso", at: [11.3355, 46.4952] },
+  "talvera": { name: "Prati del Talvera", place: "Prati del Talvera", at: [11.3475, 46.5020] },
+  "lungotalvera": { name: "Lungotalvera", place: "Lungotalvera", at: [11.3475, 46.5020] },
+  "ponte talvera": { name: "Ponte Talvera", place: "Ponte Talvera", at: [11.3485, 46.5005] },
+  "walther": { name: "Piazza Walther", place: "Piazza Walther", at: [11.3548, 46.49805] },
+  "piazza walther": { name: "Piazza Walther", place: "Piazza Walther", at: [11.3548, 46.49805] },
+  "waltherplatz": { name: "Piazza Walther", place: "Piazza Walther", at: [11.3548, 46.49805] },
+  "verdi": { name: "Piazza Verdi", place: "Piazza Verdi", at: [11.3556, 46.4961] },
+  "piazza verdi": { name: "Piazza Verdi", place: "Piazza Verdi", at: [11.3556, 46.4961] },
+  "stazione": { name: "Stazione Bolzano", place: "Stazione", at: [11.3592, 46.4965] },
+  "bahnhof": { name: "Stazione Bolzano", place: "Stazione", at: [11.3592, 46.4965] },
+  "ospedale": { name: "Ospedale San Maurizio", place: "Ospedale", at: [11.3142, 46.5015] },
+  "san maurizio": { name: "Ospedale San Maurizio", place: "Ospedale", at: [11.3142, 46.5015] },
+  "tribunale": { name: "Piazza Tribunale", place: "Piazza Tribunale", at: [11.33937, 46.49813] },
+  "mazzini": { name: "Piazza Mazzini", place: "Piazza Mazzini", at: [11.33937, 46.49813] },
+  "fiera": { name: "Fiera Bolzano", place: "Fiera / Messe", at: [11.3280, 46.4735] },
+  "messe": { name: "Fiera Bolzano", place: "Fiera / Messe", at: [11.3280, 46.4735] },
+  "europa": { name: "Viale Europa", place: "Viale Europa", at: [11.3290, 46.4930] },
+  "roma": { name: "Via Roma", place: "Via Roma", at: [11.3430, 46.4935] },
+  "via roma": { name: "Via Roma", place: "Via Roma", at: [11.3430, 46.4935] },
+  "corridoni": { name: "Via Corridoni", place: "Via Corridoni", at: [11.3380, 46.4960] },
+  "dante": { name: "Piazza Dante", place: "Piazza Dante", at: [11.3570, 46.4975] },
+  "resia": { name: "Via Resia", place: "Via Resia", at: [11.3220, 46.4880] },
+  "parco": { name: "Parco Berloffa", place: "Parco Berloffa", at: [11.35689, 46.49695] },
+  "museion": { name: "Museion", place: "Museion", at: [11.3485, 46.4990] }
+};
+
+export function resolveLocationFromText(text) {
+  if (!text) return null;
+  const t = text.toLowerCase();
+  for (const [key, loc] of Object.entries(BOLZANO_LOCATIONS)) {
+    if (t.includes(key)) {
+      return loc;
+    }
+  }
+  return null;
+}
+
 export const MINISTRIES = ["mobility", "health", "operations"];
 export const ORDER = ["operator", "orchestrator", "mobility", "health", "operations", "critic", "human"];
 

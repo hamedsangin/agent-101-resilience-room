@@ -6,7 +6,7 @@ import { AGENTS, MINISTRIES, ORDER } from "../agents.js";
 import ROUTES from "../routes.json";
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
-const SITE = AGENTS.operator.at;
+const DEFAULT_SITE = AGENTS.operator.at;
 // If the tile server cannot be reached the city is missing, but the agents, routes and messages still work.
 const BARE_STYLE = { version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": "#060c18" } }] };
 const CAMERA = { pitch: 55, bearing: 10 };
@@ -96,7 +96,7 @@ function addLayers(map, city) {
   }
   const below = map.getLayer("rr-b3d") ? "rr-b3d" : undefined;
   // the event site, coloured by the heat level
-  map.addSource("rr-zone", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring(SITE, 0.0021, 0.00145)] } } });
+  map.addSource("rr-zone", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring(DEFAULT_SITE, 0.0021, 0.00145)] } } });
   map.addLayer({ id: "rr-zone-fill", type: "fill", source: "rr-zone", paint: { "fill-color": "#22d3ee", "fill-opacity": 0.1 } }, below);
   map.addLayer({ id: "rr-zone-line", type: "line", source: "rr-zone", paint: { "line-color": "#22d3ee", "line-width": 1.6, "line-dasharray": [2, 2], "line-opacity": 0.8 } });
   // every street route an agent-to-agent message can take, as a hairline
@@ -181,6 +181,7 @@ export default function MapView({ room, mode, onAgent }) {
   const flights = useRef([]);
   const datalines = useRef([]);
   const factMarkers = useRef(new Map());
+  const agentMarkers = useRef({});
   const raf = useRef(0);
   const seen = useRef(0);
   const incident = useRef(null);
@@ -208,7 +209,8 @@ export default function MapView({ room, mode, onAgent }) {
           const el = document.createElement("div");
           el.className = "pin-host";
           els[id] = el;
-          new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat(AGENTS[id].at).addTo(map);
+          const marker = new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat(AGENTS[id].at).addTo(map);
+          agentMarkers.current[id] = marker;
         }
         setPins(els);
         document.documentElement.dataset.map = "ready";
@@ -290,12 +292,12 @@ export default function MapView({ room, mode, onAgent }) {
     const map = mapRef.current;
     if (!map || !pins || !map.getSource("rr-zone")) return;
     const pl = room.place;
-    const c = pl ? [pl.lon, pl.lat] : SITE;
+    const c = pl ? [pl.lon, pl.lat] : (room.siteLocation || DEFAULT_SITE);
     const r = pl?.radius_m || 0;
     const rx = r ? r / (111320 * Math.cos((c[1] * Math.PI) / 180)) : 0.0021;
     const ry = r ? r / 110540 : 0.00145;
     map.getSource("rr-zone").setData({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring(c, rx, ry)] } });
-    if (!pl) {
+    if (!pl && !room.siteLocation) {
       incident.current?.remove();
       incident.current = null;
       if (focus.current) { focus.current = null; frame(map); }
@@ -307,12 +309,21 @@ export default function MapView({ room, mode, onAgent }) {
       incident.current = new maplibregl.Marker({ element: host }).setLngLat(c).addTo(map);
     } else incident.current.setLngLat(c);
     const wide = r >= 1000;
-    const what = /heat/i.test(pl.threat) ? "Heat wave" : /flood|rain/i.test(pl.threat) ? "Flood" : "Incident";
+    const what = pl && /heat/i.test(pl.threat) ? "Heat wave" : pl && /flood|rain/i.test(pl.threat) ? "Flood" : "Incident";
+    const locName = pl ? pl.name : (room.sitePlace || "Incident location");
     incident.current.getElement().querySelector("span").textContent =
-      wide ? `${what} area: ${pl.found ? "around " + pl.name : "Bolzano"} (estimate)` : pl.found ? `${what}: ${pl.name}` : `${what}: place not given, city centre`;
+      wide ? `${what} area: ${pl?.found ? "around " + pl.name : "Bolzano"} (estimate)` : (pl?.found || room.sitePlace) ? `${what}: ${locName}` : `${what}: place not given, city centre`;
     focus.current = wide ? null : c;
     frame(map, focus.current);
-  }, [room.place, pins]);
+
+    if (agentMarkers.current?.["operator"]) {
+      agentMarkers.current["operator"].setLngLat(c);
+    }
+    AGENTS.operator.at = c;
+    if (room.sitePlace || pl?.name) {
+      AGENTS.operator.place = pl?.name || room.sitePlace;
+    }
+  }, [room.place, room.siteLocation, room.sitePlace, pins]);
 
   // ---- the event site changes colour with the heat
   useEffect(() => {

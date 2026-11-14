@@ -152,13 +152,23 @@ ul, ol { padding: 0; list-style: none }
 .decide .eyebrow { color: var(--ask) }
 .decide.intake { background: var(--glass-strong); border-color: var(--cyan); box-shadow: 0 0 60px -16px var(--cyan) } .decide.intake .eyebrow { color: var(--cyan) }
 .decide-q { margin: 6px 0 14px; font: 600 18px/1.35 Urbanist, sans-serif }
+.decide-why { margin: -4px 0 14px; padding: 10px 14px; border-radius: 10px; background: rgb(239 68 68 / .12); border: 1px solid rgb(248 113 113 / .35); font-size: 13px; line-height: 1.45; color: #fecaca }
+.decide-why-title { display: block; font-weight: 700; color: #f87171; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .05em; font-size: 11px }
+.decide-why-list { margin: 0; padding-left: 18px }
+.decide-why-list li { margin-bottom: 3px }
+.decide-why-body { margin: 0 }
+.mayor-decision-box { display: grid; gap: 4px }
 .choices { display: flex; gap: 10px; flex-wrap: wrap }
 .choices button { flex: 1 1 200px; text-align: left; padding: 11px 14px; border-radius: 11px; border: 1px solid rgb(255 176 32 / .5); background: rgb(255 176 32 / .09); display: grid; gap: 2px }
 .choices button b { font-weight: 600 } .choices button span { font-size: 12.5px; color: #e9cf9b }
 .choices button.ghost { flex: 0 1 auto; border-color: var(--line); background: rgb(255 255 255 / .03) }
 .choices button:not(:disabled):hover { background: rgb(255 176 32 / .2); border-color: var(--ask) }
 .choices button:disabled { cursor: default }
+.custom-override-divider { display: flex; align-items: center; gap: 10px; margin: 12px 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--mute) }
+.custom-override-divider::before, .custom-override-divider::after { content: ""; flex: 1; height: 1px; background: var(--line) }
 .reply { display: flex; gap: 8px }
+.custom-override input { flex: 1; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 13.5px }
+.custom-override input:focus { outline: none; border-color: var(--ask) }
 .decide-note { margin-top: 10px; font-size: 12.5px; color: var(--mute) }
 
 .outcome { position: absolute; left: 22px; bottom: 84px; z-index: 16; width: min(400px, 32vw); text-align: left; padding: 14px 16px; border-radius: 14px; background: rgb(5 20 18 / .86); border: 1px solid rgb(52 211 153 / .55); box-shadow: 0 0 46px -14px var(--good); backdrop-filter: blur(12px); animation: rise .6s var(--ease) }

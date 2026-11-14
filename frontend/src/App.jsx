@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MapView from "./components/MapView.jsx";
 import Holo from "./components/Holo.jsx";
 import AgentScreen from "./components/AgentScreen.jsx";
-import { ARTICLES, STAGES } from "./agents.js";
+import { ARTICLES, STAGES, resolveLocationFromText } from "./agents.js";
 import { BACKEND, eur, useRoom } from "./useRoom.js";
 import LAW from "./constitution.json";
 
@@ -36,8 +36,12 @@ export default function App() {
     const heatFact = fs.filter((f) => !f.rejected && heatOf(f.value) != null).at(-1);
     const heat = heatFact ? heatOf(heatFact.value) : null;
     const crowd = room.intake.attendance?.value ?? fs.find((f) => f.value?.attendance)?.value.attendance ?? null;
-    const site = [crowd ? `${Number(crowd).toLocaleString("en-GB")} people` : null, heat != null ? `feels like ${heat}°C` : null].filter(Boolean).join(" · ") || (room.question ? "asked the room" : "");
-    return { ...room, heat, site };
+    const locMatch = resolveLocationFromText(room.question);
+    const placeName = locMatch ? locMatch.name : (room.intake.place?.value || null);
+    const sitePrefix = placeName || (crowd ? `${Number(crowd).toLocaleString("en-GB")} people` : null);
+    const site = [sitePrefix, heat != null ? `feels like ${heat}°C` : null].filter(Boolean).join(" · ") || (room.question ? (placeName || "the event site") : "");
+    const siteLocation = locMatch ? locMatch.at : null;
+    return { ...room, heat, site, siteLocation, sitePlace: placeName };
   }, [room]);
 
   const openAgent = useCallback((id, rect) => {
@@ -132,17 +136,59 @@ export default function App() {
         <div className={`decide ${room.ask.kind}`} key={room.ask.seq}>
           <p className="eyebrow">{room.ask.kind === "mayor" ? "Reserved for the mayor" : "The room needs an answer"}</p>
           <p className="decide-q">{room.ask.text}</p>
+
+          {(room.ask.why || (room.ask.blockers && room.ask.blockers.length > 0)) && (
+            <div className="decide-why">
+              <span className="decide-why-title">Reason for escalation (Court Findings):</span>
+              {room.ask.blockers && room.ask.blockers.length > 1 ? (
+                <ul className="decide-why-list">
+                  {room.ask.blockers.map((b, idx) => (
+                    <li key={idx}>{b}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="decide-why-body">{room.ask.why || room.ask.blockers?.[0]}</p>
+              )}
+            </div>
+          )}
+
           {room.ask.kind === "mayor" ? (
-            <div className="choices">
-              {room.ask.options.map((o) => (
-                <button key={o.plan_id} type="button" disabled={!live} onClick={() => answer(room.ask.id, o.plan_id, `Chosen by the mayor on the operator screen: ${o.label}.`)}>
-                  <b>{o.label}</b>
-                  <span>{eur(o.total_cost_eur)}{o.over_budget_by > 0 ? ` · ${eur(o.over_budget_by)} over budget` : " · inside the budget"}</span>
-                </button>
-              ))}
-              {room.ask.extra.map((o) => (
-                <button key={o.id} type="button" className="ghost" disabled={!live} onClick={() => answer(room.ask.id, o.id, `Chosen by the mayor on the operator screen: ${o.label}.`)}><b>{o.label}</b></button>
-              ))}
+            <div className="mayor-decision-box">
+              <div className="choices">
+                {room.ask.options.map((o) => (
+                  <button key={o.plan_id} type="button" disabled={!live} onClick={() => answer(room.ask.id, o.plan_id, `Chosen by the mayor on the operator screen: ${o.label}.`)}>
+                    <b>{o.label}</b>
+                    <span>{eur(o.total_cost_eur)}{o.over_budget_by > 0 ? ` · ${eur(o.over_budget_by)} over budget` : " · inside the budget"}</span>
+                  </button>
+                ))}
+                {room.ask.extra.map((o) => (
+                  <button key={o.id} type="button" className="ghost" disabled={!live} onClick={() => answer(room.ask.id, o.id, `Chosen by the mayor on the operator screen: ${o.label}.`)}><b>{o.label}</b></button>
+                ))}
+              </div>
+
+              {room.ask.allow_custom !== false && (
+                <>
+                  <div className="custom-override-divider">
+                    <span>or enter human executive directive</span>
+                  </div>
+                  <form className="reply custom-override" onSubmit={(e) => {
+                    e.preventDefault();
+                    if (reply.trim()) {
+                      answer(room.ask.id, "custom_directive", reply.trim());
+                      setReply("");
+                    }
+                  }}>
+                    <input
+                      value={reply}
+                      onChange={(e) => setReply(e.target.value)}
+                      placeholder="e.g. Authorize €15,000 emergency fund and deploy Civil Protection to Via Druso..."
+                      disabled={!live}
+                      aria-label="Human prompt directive"
+                    />
+                    <button className="btn primary" disabled={!live || !reply.trim()}>Issue Directive</button>
+                  </form>
+                </>
+              )}
             </div>
           ) : (
             <form className="reply" onSubmit={(e) => { e.preventDefault(); if (reply.trim()) { answer(room.ask.id, reply.trim(), "Answered on the operator screen"); setReply(""); } }}>

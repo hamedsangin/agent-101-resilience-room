@@ -58,6 +58,8 @@ def verify_plan_against_constitution(
                 "department": dept,
                 "action": "invoke_human",
                 "question": f"Measure '{m_title}' from {dept} lacks supporting evidence. Confirm with human judgment or reject?",
+                "why": f"Measure '{m_title}' from {dept} lacks required evidence citation under Article 2 (Transparency).",
+                "blockers": [f"Plan {plan_id}: Measure '{m_title}' has no evidence citation (Article 2 Transparency)"],
             })
 
         for cid in cites:
@@ -146,6 +148,8 @@ def verify_plan_against_constitution(
             "budget_limit_eur": budget_limit_eur,
             "action": "escalate_to_mayor",
             "question": f"Plan {plan_id} costs €{total_cost:,.0f}, exceeding the €{budget_limit_eur:,.0f} limit. Approve overspend or reject?",
+            "why": f"Plan {plan_id} total cost €{total_cost:,.0f} exceeds Article 5 statutory budget limit of €{budget_limit_eur:,.0f}.",
+            "blockers": [f"Plan {plan_id}: Cost €{total_cost:,.0f} exceeds statutory limit €{budget_limit_eur:,.0f} (Article 5 Budget)"],
         })
     else:
         findings.append(f"A5 Budget: Total cost €{total_cost:,.0f} is within budget limit €{budget_limit_eur:,.0f}.")

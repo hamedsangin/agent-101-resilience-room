@@ -567,6 +567,10 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
 
     if ev_type in ("question", "run.start"):
         q_text = p.get("text") or p.get("question") or "Crisis scenario"
+        intake_obj = p.get("intake") or {}
+        place_val = intake_obj.get("place", "Bolzano/Bozen")
+        attendance_val = intake_obj.get("attendance", 5000)
+
         events.append({
             "seq": seq,
             "ts": time_str,
@@ -578,6 +582,26 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
             "mode": "live",
             "constitution": {"version": "2.0.0", "hash": get_constitution_hash()},
             "text": q_text,
+        })
+        events.append({
+            "seq": seq + 0.01,
+            "ts": time_str,
+            "type": "intake.check",
+            "from": "orchestrator",
+            "field": "place",
+            "value": place_val,
+            "status": "ok",
+            "why": "incident site location extracted from the situation report",
+        })
+        events.append({
+            "seq": seq + 0.02,
+            "ts": time_str,
+            "type": "intake.check",
+            "from": "orchestrator",
+            "field": "attendance",
+            "value": attendance_val,
+            "status": "ok",
+            "why": "estimated crowd or population in vicinity",
         })
 
     elif ev_type in ("fact", "evidence.add"):
@@ -783,6 +807,11 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
 
     elif ev_type == "escalation":
         q_text = p.get("question", p.get("reason", "Article 5 budget limit exceeded. The Mayor must decide."))
+        why_text = p.get("why") or (
+            "\n".join(p.get("blockers", [])) if p.get("blockers") else (
+                f"Article 5 budget limit exceeded (€{p.get('total_cost_eur', 0):,.0f} > €{p.get('budget_limit_eur', 40000):,.0f})." if p.get("total_cost_eur") else None
+            )
+        )
         options = p.get("options") or [
             {
                 "plan_id": pid,
@@ -802,12 +831,16 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
             "id": ref or f"esc_{seq}",
             "text": q_text,
             "ask": q_text,
+            "why": why_text,
+            "blockers": p.get("blockers") or ([why_text] if why_text else []),
             "options": options,
             "extra_options": extra,
+            "allow_custom_directive": p.get("allow_custom_directive", True),
         })
 
     elif ev_type in ("human_decision", "human.decision"):
         choice = p.get("choice", p.get("plan_id", "P1"))
+        plan_id = p.get("plan_id") or ("P1" if choice in ("custom_directive", "custom") else choice)
         events.append({
             "seq": seq,
             "ts": time_str,
@@ -815,10 +848,11 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
             "from": "human",
             "to": "orchestrator",
             "choice": choice,
+            "plan_id": plan_id,
             "reason": p.get("reason", f"Chosen by Mayor: {choice}"),
         })
         if p.get("action") != "reject":
-            events.extend(_final_events(conn, q_id, choice, seq, time_str))
+            events.extend(_final_events(conn, q_id, plan_id, seq, time_str))
 
     elif ev_type in ("unforeseen_event", "inject"):
         events.append({
@@ -1112,40 +1146,157 @@ def api_answer(req: ApiAnswerRequest) -> dict[str, Any]:
             raise HTTPException(status_code=400, detail="No active question")
         q_id = row["id"]
 
-        choice = req.choice or req.plan_id or "P1"
-        if choice in ("cancel", "reject"):
+        raw_choice = (req.choice or req.plan_id or "").strip()
+        custom_text = (req.reason or "").strip()
+
+        is_custom = raw_choice in ("custom_directive", "custom", "executive_directive") or (
+            bool(custom_text)
+            and custom_text not in ("Chosen on the operator screen", "Answered on the operator screen")
+            and raw_choice not in ("P1", "P2", "cancel", "reject")
+            and not raw_choice.startswith("Override")
+        )
+
+        if raw_choice in ("cancel", "reject"):
             action = "reject"
             new_status = "deadlock"
             verdict = "blocked"
             reason = req.reason or "Event cancelled by municipal authority"
+            conn.execute("UPDATE questions SET status = ? WHERE id = ?", (new_status, q_id))
+            emit_event(
+                conn=conn,
+                question_id=q_id,
+                actor="human",
+                event_type="human.decision",
+                ref="reject",
+                payload={
+                    "choice": "cancel",
+                    "action": "reject",
+                    "reason": reason,
+                    "decision_by": "Mayor of Bolzano",
+                },
+            )
+            emit_event(
+                conn=conn,
+                question_id=q_id,
+                actor="orchestrator",
+                event_type="run.end",
+                ref=q_id,
+                payload={
+                    "status": "deadlock",
+                    "text": "Operations cancelled by municipal authority.",
+                },
+            )
+        elif is_custom:
+            action = "approve"
+            new_status = "done"
+            verdict = "pass"
+            directive_text = custom_text if raw_choice in ("custom_directive", "custom", "executive_directive") else (raw_choice if raw_choice else custom_text)
+            if not directive_text:
+                directive_text = "Executive Directive issued by Mayor of Bolzano"
+            reason = f"Mayor Executive Directive: {directive_text}"
+
+            # Create or update P1 with the Mayor's executive directive
+            existing_p1 = conn.execute(
+                "SELECT plan, total_cost_eur, made_by, judged_by, revision FROM plans WHERE question_id = ? ORDER BY revision DESC LIMIT 1",
+                (q_id,),
+            ).fetchone()
+            made_by = existing_p1["made_by"] if existing_p1 else 1
+            judged_by = existing_p1["judged_by"] if existing_p1 else 1
+            rev = (existing_p1["revision"] + 1) if existing_p1 else 0
+
+            custom_measure = {
+                "department": "operations",
+                "type": "executive_order",
+                "title": "Mayor Executive Order",
+                "description": directive_text,
+                "cites": ["E1"],
+                "cost_eur": 0.0,
+                "text_it": f"Direttiva Esecutiva del Sindaco: {directive_text}",
+                "text_de": f"Bürgermeisterliche Exekutivrichtlinie: {directive_text}",
+            }
+            measures = [custom_measure]
+            if existing_p1 and existing_p1["plan"]:
+                try:
+                    p1_body = json.loads(existing_p1["plan"])
+                    p1_ms = p1_body.get("measures", [])
+                    if p1_ms:
+                        measures.extend(p1_ms)
+                except Exception:
+                    pass
+
+            custom_plan_data = {
+                "id": "P1",
+                "name": f"Executive Directive: {directive_text[:50]}",
+                "description": directive_text,
+                "measures": measures,
+                "total_cost_eur": sum(float(m.get("cost_eur", 0.0)) for m in measures),
+                "trade_offs": "Enacted by executive prerogative of the Mayor of Bolzano to resolve constitutional deadlock.",
+            }
+
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO plans (question_id, id, revision, made_by, plan, total_cost_eur, verdict, findings, judged_by, constitution_hash)
+                VALUES (?, 'P1', ?, ?, ?, ?, 'pass', ?, ?, ?)
+                """,
+                (
+                    q_id,
+                    rev,
+                    made_by,
+                    json.dumps(custom_plan_data, ensure_ascii=False),
+                    custom_plan_data["total_cost_eur"],
+                    json.dumps([f"Enacted under Mayor Executive Prerogative: {directive_text}"], ensure_ascii=False),
+                    judged_by,
+                    get_constitution_hash(),
+                ),
+            )
+            conn.execute("UPDATE questions SET status = ? WHERE id = ?", (new_status, q_id))
+
+            emit_event(
+                conn=conn,
+                question_id=q_id,
+                actor="human",
+                event_type="human.decision",
+                ref="P1",
+                payload={
+                    "choice": "custom_directive",
+                    "plan_id": "P1",
+                    "action": action,
+                    "reason": reason,
+                    "decision_by": "Mayor of Bolzano",
+                    "directive": directive_text,
+                },
+            )
         else:
             action = "approve"
             new_status = "done"
             verdict = "pass"
-            reason = req.reason or f"Approved {choice} on the operator screen"
+            chosen_plan = "P1" if "P1" in raw_choice else ("P2" if "P2" in raw_choice else (raw_choice or "P1"))
+            reason = req.reason or f"Approved {chosen_plan} on the operator screen"
 
-        conn.execute(
-            "UPDATE plans SET verdict = ? WHERE question_id = ? AND id = ?",
-            (verdict, q_id, choice if choice in ("P1", "P2") else "P1"),
-        )
-        conn.execute("UPDATE questions SET status = ? WHERE id = ?", (new_status, q_id))
+            conn.execute(
+                "UPDATE plans SET verdict = ? WHERE question_id = ? AND id = ?",
+                (verdict, q_id, chosen_plan),
+            )
+            conn.execute("UPDATE questions SET status = ? WHERE id = ?", (new_status, q_id))
 
-        emit_event(
-            conn=conn,
-            question_id=q_id,
-            actor="human",
-            event_type="human.decision",
-            ref=choice,
-            payload={
-                "choice": choice,
-                "action": action,
-                "reason": reason,
-                "decision_by": "Mayor of Bolzano",
-            },
-        )
+            emit_event(
+                conn=conn,
+                question_id=q_id,
+                actor="human",
+                event_type="human.decision",
+                ref=chosen_plan,
+                payload={
+                    "choice": chosen_plan,
+                    "plan_id": chosen_plan,
+                    "action": action,
+                    "reason": reason,
+                    "decision_by": "Mayor of Bolzano",
+                },
+            )
+
         conn.commit()
 
-    return {"status": "success", "question_id": q_id, "choice": choice, "action": action}
+    return {"status": "success", "question_id": q_id, "choice": raw_choice, "action": action}
 
 
 @app.get("/api/logs/demo/demo-heatwave.jsonl")
