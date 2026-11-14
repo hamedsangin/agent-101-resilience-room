@@ -1,7 +1,12 @@
 # Python
 .venv/
+venv/
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.pyre/
+.ruff_cache/
 
 # Secrets: never commit
 .env
@@ -15,6 +20,14 @@ data/snapshot/
 # Local SQLite files
 backend/database/*.db
 backend/database/*.sqlite3
+
+# Node / frontend generated files
+frontend/
+node_modules/
+dist/
+build/
+.vite/
+coverage/
 
 # OS / editor
 .DS_Store

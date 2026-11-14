@@ -1,16 +1,20 @@
 from __future__ import annotations
 
+import time
+from typing import Any
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 
 from .db import get_conn, get_constitution_hash, init_db
 from .mock_api import router as mock_api_router
+from .orchestrator import run_orchestration
 from .schemas import (
     Department,
     Event,
     Evidence,
     Plan,
     Question,
+    RunRequest,
     SubDepartment,
 )
 
@@ -107,3 +111,15 @@ def list_question_plans(question_id: str) -> list[Plan]:
             (question_id,),
         ).fetchall()
     return [Plan.model_validate(dict(row)) for row in rows]
+
+
+@app.post("/runs")
+def create_run(req: RunRequest) -> dict[str, Any]:
+    """Execute a complete multi-agent crisis run through the orchestrator state machine."""
+    q_id = req.id or f"Q_{int(time.time())}"
+    return run_orchestration(
+        question_id=q_id,
+        question_text=req.text,
+        intake_data=req.intake,
+        force_fallback=req.force_fallback,
+    )

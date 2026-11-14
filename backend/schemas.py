@@ -36,6 +36,13 @@ class QuestionCreate(BaseModel):
     asked_at: str | None = None
 
 
+class RunRequest(BaseModel):
+    id: str | None = None
+    text: str
+    intake: dict[str, Any] | None = None
+    force_fallback: bool = False
+
+
 class Question(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
