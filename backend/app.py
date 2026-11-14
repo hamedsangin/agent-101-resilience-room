@@ -7,15 +7,18 @@ from typing import Any
 from contextlib import asynccontextmanager
 from pathlib import Path
 import yaml
-from fastapi import FastAPI, HTTPException, Request, Header
+from fastapi import FastAPI, HTTPException, Request, Header, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, FileResponse
 
 from .config import CONSTITUTION_PATH
 from .db import emit_event, get_conn, get_constitution_hash, init_db
 from .mock_api import router as mock_api_router
 from .orchestrator import inject_event_and_replan, run_orchestration
 from .schemas import (
+    ApiAnswerRequest,
+    ApiInjectRequest,
+    ApiRunRequest,
     ConstitutionArticle,
     ConstitutionResponse,
     DebateStep,
@@ -377,9 +380,517 @@ def list_question_plans(question_id: str) -> list[Plan]:
 def create_run(req: RunRequest) -> dict[str, Any]:
     """Execute a complete multi-agent crisis run through the orchestrator state machine."""
     q_id = req.id or f"Q_{int(time.time())}"
+    q_text = req.text or req.question or "A heat wave hits Bolzano tomorrow and an open-air concert for 8,000 people is planned in Piazza Walther at 16:00. What should the city do?"
     return run_orchestration(
         question_id=q_id,
-        question_text=req.text,
+        question_text=q_text,
         intake_data=req.intake,
         force_fallback=req.force_fallback,
     )
+
+
+# ------------------------------------------------------------------------------
+# Frontend Event Transformer & /api Endpoints (Supporting VITE_BACKEND=1)
+# ------------------------------------------------------------------------------
+
+def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, Any]]:
+    """Format SQLite events into the exact event contract consumed by frontend useRoom.js."""
+    ev_type = r.get("type", "")
+    actor = r.get("actor", "")
+    seq = r.get("seq", 0)
+    time_str = r.get("time", "")
+    q_id = r.get("question_id", "")
+    ref = r.get("ref", "")
+    payload_raw = r.get("payload", "")
+
+    p: dict[str, Any] = {}
+    if isinstance(payload_raw, dict):
+        p = payload_raw
+    elif isinstance(payload_raw, str) and payload_raw.strip():
+        try:
+            p = json.loads(payload_raw)
+            if not isinstance(p, dict):
+                p = {"raw": p}
+        except Exception:
+            p = {"text": payload_raw}
+
+    # If already a complete event conforming to useRoom.js
+    if isinstance(p, dict) and "type" in p and ("from" in p or "actor" in p):
+        p.setdefault("seq", seq)
+        p.setdefault("ts", time_str)
+        return [p]
+
+    events: list[dict[str, Any]] = []
+
+    if ev_type in ("question", "run.start"):
+        q_text = p.get("text") or p.get("question") or "Crisis scenario"
+        events.append({
+            "seq": seq,
+            "ts": time_str,
+            "type": "run.start",
+            "from": "operator",
+            "to": "orchestrator",
+            "run_id": q_id,
+            "question": q_text,
+            "mode": "live",
+            "constitution": {"version": "2.0.0", "hash": get_constitution_hash()},
+            "text": q_text,
+        })
+
+    elif ev_type in ("fact", "evidence.add"):
+        sub_dept = p.get("sub_department", "weather")
+        val = p.get("value", {})
+        summary = p.get("summary", "")
+        source = p.get("source", "open-data")
+        live = not p.get("is_snapshot", False)
+
+        try:
+            row = conn.execute(
+                "SELECT id, sub_department_id, source, fetched_at, value, summary, status FROM evidence WHERE question_id = ? AND id = ?",
+                (q_id, ref or p.get("id")),
+            ).fetchone()
+            if row:
+                if row["sub_department_id"]:
+                    sub_dept = row["sub_department_id"]
+                source = row["source"]
+                summary = row["summary"]
+                raw_v = row["value"]
+                try:
+                    val = json.loads(raw_v) if isinstance(raw_v, str) else raw_v
+                except Exception:
+                    val = {"raw": raw_v}
+        except Exception:
+            pass
+
+        owner = "health" if sub_dept in ("weather", "meteo", "medical") else (
+            "mobility" if sub_dept in ("traffic", "transit", "parking") else "operations"
+        )
+
+        events.append({
+            "seq": seq,
+            "ts": time_str,
+            "type": "evidence.add",
+            "from": f"staff.{sub_dept}",
+            "to": owner,
+            "evidence": {
+                "id": ref or p.get("id", f"E_{seq}"),
+                "source": source,
+                "url": p.get("url", ""),
+                "fetched_at": time_str,
+                "summary": summary,
+                "value": val,
+                "live": live,
+                "owner": owner,
+            },
+        })
+
+    elif ev_type == "route":
+        depts = p.get("selected_departments", ["health", "mobility", "operations"])
+        rule = p.get("routing_reason", "Hazard scenario routed across specialized departments")
+        events.append({
+            "seq": seq,
+            "ts": time_str,
+            "type": "route",
+            "from": "orchestrator",
+            "to": depts,
+            "rule": rule,
+            "text": f"Calls {len(depts)} ministries.",
+            "grounds": rule,
+            "cites": ["E1"],
+        })
+
+    elif ev_type == "proposal":
+        measures = p.get("measures", [])
+        events.append({
+            "seq": seq,
+            "ts": time_str,
+            "type": "proposal",
+            "from": actor,
+            "to": "orchestrator",
+            "measures": measures,
+            "revision": p.get("revision", 1),
+            "text": f"Proposes {len(measures)} measures.",
+            "note": p.get("routing_reason", ""),
+            "model": actor,
+        })
+
+    elif ev_type in ("plan", "plan.merged"):
+        plan_id = p.get("id", ref or "P1")
+        label = p.get("name", p.get("label", f"Option {plan_id}"))
+        measures = p.get("measures", [])
+        cost_eur = p.get("total_cost_eur", 0.0)
+        events.append({
+            "seq": seq,
+            "ts": time_str,
+            "type": "plan.merged",
+            "from": "orchestrator",
+            "to": "critic",
+            "plans": [{
+                "id": plan_id,
+                "label": label,
+                "measures": measures,
+                "total": cost_eur,
+            }],
+            "tradeoffs": p.get("tradeoffs", ""),
+            "model": "orchestrator",
+        })
+
+    elif ev_type == "verdict":
+        plan_verdicts = p.get("plan_verdicts", [])
+        if plan_verdicts:
+            for pv in plan_verdicts:
+                p_id = pv.get("plan_id", "P1")
+                v_stat = pv.get("verdict", "pass")
+                events.append({
+                    "seq": seq,
+                    "ts": time_str,
+                    "type": "verdict",
+                    "from": "critic",
+                    "to": "orchestrator",
+                    "plan_id": p_id,
+                    "verdict": {
+                        "status": v_stat,
+                        "total_cost_eur": pv.get("total_cost_eur", 0.0),
+                        "findings": pv.get("findings", []),
+                        "constitution_hash": get_constitution_hash(),
+                    },
+                })
+        else:
+            findings = p.get("findings", [])
+            v_stat = p.get("verdict", p.get("status", "pass"))
+            events.append({
+                "seq": seq,
+                "ts": time_str,
+                "type": "verdict",
+                "from": "critic",
+                "to": "orchestrator",
+                "plan_id": p.get("plan_id", "P1"),
+                "verdict": {
+                    "status": v_stat,
+                    "total_cost_eur": p.get("total_cost_eur", 0.0),
+                    "findings": findings,
+                    "constitution_hash": get_constitution_hash(),
+                },
+            })
+
+    elif ev_type == "escalation":
+        q_text = p.get("question", p.get("reason", "Article 5 budget limit exceeded. The Mayor must decide."))
+        options = p.get("options", [
+            {"plan_id": "P1", "label": "Option P1: Mitigate on-site", "total_cost_eur": 42500, "over_budget_by": 2500},
+            {"plan_id": "P2", "label": "Option P2: Reschedule to evening", "total_cost_eur": 38000, "over_budget_by": 0},
+        ])
+        extra = p.get("extra_options", [{"id": "cancel", "label": "Cancel event"}])
+        events.append({
+            "seq": seq,
+            "ts": time_str,
+            "type": "escalation",
+            "from": "critic",
+            "to": "human",
+            "id": ref or f"esc_{seq}",
+            "text": q_text,
+            "ask": q_text,
+            "options": options,
+            "extra_options": extra,
+        })
+
+    elif ev_type in ("human_decision", "human.decision"):
+        choice = p.get("choice", p.get("plan_id", "P1"))
+        events.append({
+            "seq": seq,
+            "ts": time_str,
+            "type": "human.decision",
+            "from": "human",
+            "to": "orchestrator",
+            "choice": choice,
+            "reason": p.get("reason", f"Chosen by Mayor: {choice}"),
+        })
+
+    elif ev_type in ("unforeseen_event", "inject"):
+        events.append({
+            "seq": seq,
+            "ts": time_str,
+            "type": "inject",
+            "from": "operator",
+            "to": "orchestrator",
+            "text": p.get("headline", p.get("text", "Unforeseen event sprung live")),
+            "affects": [p.get("affected_department", "mobility")],
+        })
+
+    elif ev_type == "decision":
+        chosen = p.get("chosen_plan", {"id": "P1", "label": "Recommended Plan P1", "measures": []})
+        events.append({
+            "seq": seq,
+            "ts": time_str,
+            "type": "plan.final",
+            "from": "orchestrator",
+            "to": "operator",
+            "plan": chosen,
+            "verdict": {"status": "pass"},
+        })
+        events.append({
+            "seq": seq + 1,
+            "ts": time_str,
+            "type": "run.end",
+            "from": "orchestrator",
+            "status": "decided",
+            "text": "Plan decided and signed.",
+        })
+
+    else:
+        events.append({
+            "seq": seq,
+            "ts": time_str,
+            "type": ev_type,
+            "from": actor or "orchestrator",
+            "to": "operator",
+            "text": str(p),
+        })
+
+    return events
+
+
+@app.get("/api/constitution")
+def api_get_constitution() -> dict[str, Any]:
+    """Return the Constitution representation expected by frontend App.jsx & AgentScreen.jsx."""
+    c_path = Path(CONSTITUTION_PATH)
+    data: dict[str, Any] = {}
+    if c_path.exists():
+        with open(c_path, "r", encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+
+    raw_articles = data.get("articles", [])
+    articles = []
+    for a in raw_articles:
+        raw_id = a.get("id", "A1")
+        title = a.get("title", raw_id)
+        why = a.get("why") or a.get("description") or a.get("text", "")
+        articles.append({
+            "id": raw_id,
+            "title": title,
+            "why": why.strip(),
+        })
+
+    c_hash = get_constitution_hash()
+    return {
+        "name": data.get("name", "Constitution of the Resilience Room"),
+        "version": data.get("version", "2.0.0"),
+        "hash": c_hash,
+        "constitution_hash": c_hash,
+        "articles": articles,
+        "powers": data.get("powers", {}),
+        "budget_limit_eur": 40000.0,
+        "duty_officer_ceiling_eur": 50000.0,
+    }
+
+
+@app.get("/api/stream")
+async def api_stream_events(
+    request: Request,
+    last_event_id: str | None = Header(None, alias="Last-Event-ID"),
+):
+    """Server-Sent Events (SSE) streaming endpoint consumed by frontend useRoom.js onmessage.
+
+    Only streams events from the LATEST question so old runs don't confuse the UI.
+    When a new run.start arrives, the frontend's reduce() resets state automatically.
+    """
+    last_seq = 0
+    if last_event_id:
+        try:
+            last_seq = int(last_event_id)
+        except ValueError:
+            pass
+
+    async def event_generator():
+        current_seq = last_seq
+        current_question: str | None = None
+        while True:
+            if await request.is_disconnected():
+                break
+
+            with get_conn() as conn:
+                # Find the latest question to scope events to the current run only.
+                if current_question is None:
+                    latest_q = conn.execute(
+                        "SELECT id FROM questions ORDER BY asked_at DESC LIMIT 1"
+                    ).fetchone()
+                    if latest_q:
+                        current_question = latest_q["id"]
+
+                if current_question:
+                    rows = conn.execute(
+                        """
+                        SELECT seq, question_id, time, actor, type, ref, payload
+                        FROM events
+                        WHERE question_id = ? AND seq > ?
+                        ORDER BY seq ASC
+                        """,
+                        (current_question, current_seq),
+                    ).fetchall()
+                else:
+                    rows = []
+
+                # Check if a newer question appeared (new /api/run call)
+                newest = conn.execute(
+                    "SELECT id FROM questions ORDER BY asked_at DESC LIMIT 1"
+                ).fetchone()
+                if newest and newest["id"] != current_question:
+                    current_question = newest["id"]
+                    current_seq = 0  # reset so the new run streams from the top
+                    rows = conn.execute(
+                        """
+                        SELECT seq, question_id, time, actor, type, ref, payload
+                        FROM events
+                        WHERE question_id = ? AND seq > ?
+                        ORDER BY seq ASC
+                        """,
+                        (current_question, current_seq),
+                    ).fetchall()
+
+                if rows:
+                    for r in rows:
+                        row_dict = dict(r)
+                        current_seq = max(current_seq, row_dict["seq"])
+                        formatted_list = format_event_for_frontend(row_dict, conn)
+                        for fev in formatted_list:
+                            # CRITICAL: Do NOT send custom "event: ..." line!
+                            # Omission defaults to "message", which triggers es.onmessage in useRoom.js!
+                            yield f"id: {fev.get('seq', current_seq)}\ndata: {json.dumps(fev, ensure_ascii=False)}\n\n"
+                else:
+                    yield ": ping\n\n"
+
+            await asyncio.sleep(0.4)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.post("/api/run")
+async def api_run(req: ApiRunRequest, background_tasks: BackgroundTasks) -> dict[str, Any]:
+    """Trigger an orchestration run in the background so events stream smoothly to frontend."""
+    q_text = req.question or req.text or "A heat wave hits Bolzano tomorrow and an open-air concert for 8,000 people is planned in Piazza Walther at 16:00. What should the city do?"
+    q_id = req.id or f"Q_{int(time.time())}"
+
+    background_tasks.add_task(
+        run_orchestration,
+        question_id=q_id,
+        question_text=q_text,
+        intake_data=req.intake,
+        force_fallback=req.force_fallback,
+    )
+    return {"status": "started", "question_id": q_id, "text": q_text}
+
+
+EVENT_MAP = {
+    "temp_plus_4": {
+        "headline": "Forecast is 4°C hotter",
+        "detail": "Open-Meteo extreme peak update: apparent temperature curve shifted +4°C, peaking above 41°C.",
+        "affected_department": "health",
+        "cost_impact_eur": 5000.0,
+    },
+    "bridge_closed": {
+        "headline": "Talvera bridge closed",
+        "detail": "Emergency inspection closed Talvera bridge to vehicular traffic; rerouting via Druso required.",
+        "affected_department": "mobility",
+        "cost_impact_eur": 3000.0,
+    },
+    "bus_line_down": {
+        "headline": "Bus line 5 is down",
+        "detail": "SASAbus line 5 technical failure; transit capacity to central core reduced by 40%.",
+        "affected_department": "mobility",
+        "cost_impact_eur": 2000.0,
+    },
+    "garage_full": {
+        "headline": "Centre garage is full",
+        "detail": "Walther and Portici garages report 100% capacity; park-and-ride shuttles required.",
+        "affected_department": "mobility",
+        "cost_impact_eur": 1500.0,
+    },
+}
+
+
+@app.post("/api/inject")
+def api_inject(req: ApiInjectRequest, background_tasks: BackgroundTasks) -> dict[str, Any]:
+    """Inject an unforeseen event via the frontend 'Send news' dropdown buttons."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT id FROM questions ORDER BY asked_at DESC LIMIT 1").fetchone()
+        if not row:
+            raise HTTPException(status_code=400, detail="No active question to inject event into")
+        q_id = row["id"]
+
+    ev_info = EVENT_MAP.get(req.event or "", {})
+    headline = req.headline or ev_info.get("headline", req.event or "Unforeseen event")
+    detail = req.detail or ev_info.get("detail", "Live situation change sprung during crisis operation.")
+    aff_dept = req.affected_department if req.headline else ev_info.get("affected_department", "mobility")
+    cost_imp = req.cost_impact_eur or ev_info.get("cost_impact_eur", 0.0)
+
+    background_tasks.add_task(
+        inject_event_and_replan,
+        question_id=q_id,
+        headline=headline,
+        detail=detail,
+        affected_department=aff_dept,
+        cost_impact_eur=cost_imp,
+        force_fallback=req.force_fallback,
+    )
+    return {"status": "ok", "question_id": q_id, "headline": headline}
+
+
+@app.post("/api/answer")
+def api_answer(req: ApiAnswerRequest) -> dict[str, Any]:
+    """Human-in-the-Loop decision endpoint for Mayor resolution."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT id, status FROM questions ORDER BY asked_at DESC LIMIT 1").fetchone()
+        if not row:
+            raise HTTPException(status_code=400, detail="No active question")
+        q_id = row["id"]
+
+        choice = req.choice or req.plan_id or "P1"
+        if choice in ("cancel", "reject"):
+            action = "reject"
+            new_status = "deadlock"
+            verdict = "blocked"
+            reason = req.reason or "Event cancelled by municipal authority"
+        else:
+            action = "approve"
+            new_status = "done"
+            verdict = "pass"
+            reason = req.reason or f"Approved {choice} on the operator screen"
+
+        conn.execute(
+            "UPDATE plans SET verdict = ? WHERE question_id = ? AND id = ?",
+            (verdict, q_id, choice if choice in ("P1", "P2") else "P1"),
+        )
+        conn.execute("UPDATE questions SET status = ? WHERE id = ?", (new_status, q_id))
+
+        emit_event(
+            conn=conn,
+            question_id=q_id,
+            actor="human",
+            event_type="human.decision",
+            ref=choice,
+            payload={
+                "choice": choice,
+                "action": action,
+                "reason": reason,
+                "decision_by": "Mayor of Bolzano",
+            },
+        )
+        conn.commit()
+
+    return {"status": "success", "question_id": q_id, "choice": choice, "action": action}
+
+
+@app.get("/api/logs/demo/demo-heatwave.jsonl")
+def api_demo_logs():
+    """Serve the rehearsal demonstration event log for frontend replay mode."""
+    demo_file = Path("/data/aiagent/frontend/public/demo-heatwave.jsonl")
+    if not demo_file.exists():
+        raise HTTPException(status_code=404, detail="Demo log file not found")
+    return FileResponse(demo_file, media_type="application/x-ndjson")

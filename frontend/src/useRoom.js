@@ -242,6 +242,7 @@ export function useRoom() {
   const [room, setRoom] = useState(fresh);
   const [online, setOnline] = useState(null);
   const [paused, setPaused] = useState(false);
+  const [liveKey, setLiveKey] = useState(0);    // bump to force EventSource reconnect
   const timer = useRef(null);
   const play = useRef({ events: [], i: 0, paused: false });
 
@@ -254,7 +255,7 @@ export function useRoom() {
     es.onerror = () => setOnline(false);
     es.onmessage = (m) => { try { const e = JSON.parse(m.data); setRoom((s) => reduce(s, e)); } catch { /* keep the stream alive */ } };
     return () => es.close();
-  }, [mode]);
+  }, [mode, liveKey]);
 
   const step = useCallback(() => {
     const p = play.current;
@@ -295,9 +296,12 @@ export function useRoom() {
   const ask = useCallback(async (question) => {
     if (!BACKEND) return replay();          // no backend yet: the question on screen is the recorded one
     clearTimeout(timer.current);
-    setMode("live");
     const r = await post("/api/run", { question });
-    if (!r || !r.ok) setOnline(false);
+    if (!r || !r.ok) { setOnline(false); return undefined; }
+    // Force EventSource to reconnect so it picks up the new run's events
+    setRoom(fresh());
+    setLiveKey((k) => k + 1);
+    setMode("live");
     return undefined;
   }, [replay]);
 

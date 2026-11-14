@@ -38,7 +38,16 @@ class QuestionCreate(BaseModel):
 
 class RunRequest(BaseModel):
     id: str | None = None
-    text: str
+    text: str | None = None
+    question: str | None = None
+    intake: dict[str, Any] | None = None
+    force_fallback: bool = False
+
+
+class ApiRunRequest(BaseModel):
+    id: str | None = None
+    question: str | None = None
+    text: str | None = None
     intake: dict[str, Any] | None = None
     force_fallback: bool = False
 
@@ -193,6 +202,14 @@ class HumanDecisionRequest(BaseModel):
     new_budget_limit_eur: float | None = None
 
 
+class ApiAnswerRequest(BaseModel):
+    escalation_id: str | None = None
+    choice: str | None = None
+    reason: str = "Chosen on the operator screen"
+    action: str | None = None
+    plan_id: str | None = None
+
+
 class HumanDecisionResponse(BaseModel):
     status: str
     question_id: str
@@ -208,8 +225,17 @@ class HumanDecisionResponse(BaseModel):
 # ------------------------------------------------------------------------------
 
 class InjectEventRequest(BaseModel):
-    headline: str
-    detail: str
+    headline: str | None = None
+    detail: str | None = None
+    affected_department: str = "mobility"
+    cost_impact_eur: float = 0.0
+    force_fallback: bool = False
+
+
+class ApiInjectRequest(BaseModel):
+    event: str | None = None
+    headline: str | None = None
+    detail: str | None = None
     affected_department: str = "mobility"
     cost_impact_eur: float = 0.0
     force_fallback: bool = False
