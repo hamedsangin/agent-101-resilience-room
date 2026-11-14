@@ -21,8 +21,7 @@ data/snapshot/
 backend/database/*.db
 backend/database/*.sqlite3
 
-# Node / frontend generated files
-frontend/
+# Node / frontend generated files (the frontend/ source itself is tracked)
 node_modules/
 dist/
 build/
