@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 
 from .db import get_conn, get_constitution_hash, init_db
+from .mock_api import router as mock_api_router
 from .schemas import (
     Department,
     Event,
@@ -21,6 +22,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Resilience Room Backend", version="0.1.0", lifespan=lifespan)
+app.include_router(mock_api_router)
 
 
 @app.get("/health")

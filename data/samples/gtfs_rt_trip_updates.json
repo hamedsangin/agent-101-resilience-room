@@ -1,0 +1,28 @@
+{
+  "entity": [
+    {
+      "id": "trip_1",
+      "trip_update": {
+        "stop_time_update": [
+          {
+            "departure": {
+              "delay": 360
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "trip_2",
+      "trip_update": {
+        "stop_time_update": [
+          {
+            "departure": {
+              "delay": 180
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

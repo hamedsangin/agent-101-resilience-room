@@ -28,7 +28,7 @@ def test_dynamic_constitution_loading(test_db: Path):
     # Verify entities loaded directly from constitution.yaml
     depts_yaml, sub_depts_yaml = load_constitution_entities()
     assert len(depts_yaml) == 3
-    assert len(sub_depts_yaml) == 5
+    assert len(sub_depts_yaml) == 9
 
     with get_conn(test_db) as conn:
         depts = conn.execute("SELECT * FROM departments ORDER BY id").fetchall()

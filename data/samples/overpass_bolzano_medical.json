@@ -1,0 +1,36 @@
+{
+  "elements": [
+    {
+      "id": 501,
+      "lat": 46.5015,
+      "lon": 11.3142,
+      "tags": {
+        "amenity": "hospital",
+        "name": "Ospedale Regionale San Maurizio",
+        "wheelchair": "yes",
+        "phone": "+39 0471 908111"
+      }
+    },
+    {
+      "id": 502,
+      "lat": 46.4986,
+      "lon": 11.3542,
+      "tags": {
+        "amenity": "pharmacy",
+        "name": "Farmacia Madonna / Marienapotheke",
+        "wheelchair": "yes",
+        "phone": "+39 0471 971344"
+      }
+    },
+    {
+      "id": 503,
+      "lat": 46.4979,
+      "lon": 11.356,
+      "tags": {
+        "amenity": "pharmacy",
+        "name": "Farmacia Comunale Stazione",
+        "wheelchair": "yes"
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "data": [
+    {
+      "scode": "AER_00000001",
+      "tname": "echarging-plug-status",
+      "mvalue": 1
+    },
+    {
+      "scode": "AER_00000002",
+      "tname": "echarging-plug-status",
+      "mvalue": 0
+    },
+    {
+      "scode": "AER_00000003",
+      "tname": "echarging-plug-status",
+      "mvalue": 1
+    }
+  ]
+}

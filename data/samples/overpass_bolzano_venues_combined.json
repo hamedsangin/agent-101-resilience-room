@@ -1,0 +1,61 @@
+{
+  "elements": [
+    {
+      "id": 101,
+      "lat": 46.4981,
+      "lon": 11.3545,
+      "tags": {
+        "amenity": "drinking_water",
+        "name": "Fontana Waltherplatz"
+      }
+    },
+    {
+      "id": 102,
+      "lat": 46.4988,
+      "lon": 11.3538,
+      "tags": {
+        "amenity": "drinking_water",
+        "name": "Fontanella Via dei Portici"
+      }
+    },
+    {
+      "id": 103,
+      "lat": 46.4975,
+      "lon": 11.3555,
+      "tags": {
+        "amenity": "drinking_water",
+        "name": "Fontanella Viale Stazione"
+      }
+    },
+    {
+      "id": 201,
+      "lat": 46.4995,
+      "lon": 11.352,
+      "tags": {
+        "amenity": "library",
+        "name": "Biblioteca Civica Bolzano",
+        "wheelchair": "yes"
+      }
+    },
+    {
+      "id": 202,
+      "lat": 46.4965,
+      "lon": 11.358,
+      "tags": {
+        "shop": "mall",
+        "name": "WaltherPark Galleria Climatizzata",
+        "wheelchair": "yes"
+      }
+    },
+    {
+      "id": 301,
+      "lat": 46.501,
+      "lon": 11.348,
+      "tags": {
+        "leisure": "park",
+        "name": "Parco Petrarca / Talvera Meadows",
+        "wheelchair": "yes"
+      }
+    }
+  ]
+}

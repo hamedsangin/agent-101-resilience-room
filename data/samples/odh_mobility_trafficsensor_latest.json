@@ -1,0 +1,24 @@
+{
+  "data": [
+    {
+      "pcode": "A22:5416:nord",
+      "tname": "CO2-emissions-impact",
+      "mvalue": "high"
+    },
+    {
+      "pcode": "A22:5416:nord",
+      "tname": "speed",
+      "mvalue": 32.5
+    },
+    {
+      "pcode": "via_roma",
+      "tname": "CO2-emissions-impact",
+      "mvalue": "critical"
+    },
+    {
+      "pcode": "via_druso",
+      "tname": "speed",
+      "mvalue": 28.0
+    }
+  ]
+}

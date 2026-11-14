@@ -223,15 +223,19 @@ CREATE TABLE events (
     payload     TEXT
 );
 
--- seed data
+-- seed data (loaded dynamically from constitution.yaml)
 INSERT INTO departments VALUES
     ('mobility', 'Mobility'), ('health', 'Health'), ('operations', 'Operations');
 INSERT INTO sub_departments VALUES
-    ('traffic', 'mobility',   'Traffic', 'odh-mobility'),
-    ('transit', 'mobility',   'Transit', 'gtfs'),
-    ('parking', 'mobility',   'Parking', 'odh-mobility'),
-    ('weather', 'health',     'Weather', 'open-meteo'),
-    ('venues',  'operations', 'Venues',  'overpass');
+    ('traffic',          'mobility',   'Traffic',            'odh-mobility'),
+    ('transit',          'mobility',   'Transit',            'gtfs'),
+    ('parking',          'mobility',   'Parking',            'odh-mobility'),
+    ('weather',          'health',     'Weather',            'open-meteo'),
+    ('meteo',            'health',     'Provincial Meteo',   'odh-meteo'),
+    ('medical',          'health',     'Medical & Hospitals','overpass-mock-er'),
+    ('events',           'operations', 'Events & Crowd',     'odh-tourism'),
+    ('venues',           'operations', 'Venues & Cooling',   'overpass'),
+    ('civil_protection', 'operations', 'Civil Protection',   'mock-protezione-civile');
 ```
 
 ## How a prompt is built

@@ -65,18 +65,18 @@ def execute_overpass_query(query: str, snapshot_filename: str) -> tuple[dict[str
     raise RuntimeError(f"All Overpass mirrors failed: {last_error}")
 
 
-def fetch_bolzano_infrastructure() -> tuple[dict[str, Any], bool]:
+def fetch_cooling_resources() -> tuple[dict[str, Any], bool]:
     """
     Fetch cooling resources within Bolzano: drinking fountains, shaded parks,
-    hospitals, and air-conditioned public buildings.
+    and air-conditioned public buildings.
     """
     query = f"""
     [out:json][timeout:25];
     (
-      node["amenity"="drinking_water"](around:3500,{BOLZANO_LAT},{BOLZANO_LON});
-      nwr["amenity"~"hospital|clinic"](around:5000,{BOLZANO_LAT},{BOLZANO_LON});
-      nwr["amenity"~"library|community_centre"](around:3500,{BOLZANO_LAT},{BOLZANO_LON});
-      nwr["leisure"="park"](around:3500,{BOLZANO_LAT},{BOLZANO_LON});
+      node["amenity"="drinking_water"](around:4000,{BOLZANO_LAT},{BOLZANO_LON});
+      nwr["amenity"~"library|community_centre"](around:4000,{BOLZANO_LAT},{BOLZANO_LON});
+      nwr["shop"~"mall|department_store"](around:4000,{BOLZANO_LAT},{BOLZANO_LON});
+      nwr["leisure"="park"](around:4000,{BOLZANO_LAT},{BOLZANO_LON});
     );
     out center 150;
     """
@@ -88,11 +88,10 @@ def analyze_infrastructure(
     event_lat: float = BOLZANO_LAT,
     event_lon: float = BOLZANO_LON,
 ) -> dict[str, Any]:
-    """Parse facilities and calculate distances to event ground."""
+    """Parse cooling facilities, distance to event ground, and Article 3 wheelchair access."""
     elements = raw_data.get("elements", [])
     fountains: list[dict[str, Any]] = []
     shelters: list[dict[str, Any]] = []
-    hospitals: list[dict[str, Any]] = []
     parks: list[dict[str, Any]] = []
 
     for el in elements:
@@ -117,12 +116,11 @@ def analyze_infrastructure(
 
         amenity = tags.get("amenity", "")
         leisure = tags.get("leisure", "")
+        shop = tags.get("shop", "")
 
         if amenity == "drinking_water":
             fountains.append(item)
-        elif amenity in ("hospital", "clinic") or tags.get("healthcare") == "hospital":
-            hospitals.append(item)
-        elif amenity in ("library", "community_centre"):
+        elif amenity in ("library", "community_centre") or shop in ("mall", "department_store"):
             shelters.append(item)
         elif leisure == "park":
             parks.append(item)
@@ -130,12 +128,15 @@ def analyze_infrastructure(
     # Sort each by distance to event ground
     fountains.sort(key=lambda x: x["distance_m"])
     shelters.sort(key=lambda x: x["distance_m"])
-    hospitals.sort(key=lambda x: x["distance_m"])
     parks.sort(key=lambda x: x["distance_m"])
 
     # Walkable <= 500m (Article 3)
     walkable_fountains = [f for f in fountains if f["distance_m"] <= 500]
     walkable_shelters = [s for s in shelters if s["distance_m"] <= 500]
+    walkable_parks = [p for p in parks if p["distance_m"] <= 500]
+
+    # Wheelchair-verified counts (Article 3)
+    step_free_shelters = [s for s in walkable_shelters if s["wheelchair"] in ("yes", "designated")]
 
     return {
         "event_coordinates": {"lat": event_lat, "lon": event_lon},
@@ -143,10 +144,11 @@ def analyze_infrastructure(
         "walkable_fountains_under_500m": len(walkable_fountains),
         "total_cooling_shelters": len(shelters),
         "walkable_shelters_under_500m": len(walkable_shelters),
-        "nearby_hospitals_count": len(hospitals),
-        "closest_hospital": hospitals[0] if hospitals else None,
-        "sample_fountains": fountains[:5],
-        "sample_shelters": shelters[:5],
+        "step_free_walkable_shelters": len(step_free_shelters),
+        "total_shaded_parks": len(parks),
+        "walkable_parks_under_500m": len(walkable_parks),
+        "sample_walkable_fountains": walkable_fountains[:5],
+        "sample_walkable_shelters": walkable_shelters[:5],
     }
 
 
@@ -155,18 +157,14 @@ def get_venues_tool_result(
     event_lon: float = BOLZANO_LON,
 ) -> ToolResult:
     """Entrypoint for Operations/Venues staff data tool."""
-    raw_data, is_snapshot = fetch_bolzano_infrastructure()
+    raw_data, is_snapshot = fetch_cooling_resources()
     analysis = analyze_infrastructure(raw_data, event_lat=event_lat, event_lon=event_lon)
 
-    hospital_info = (
-        f", closest hospital '{analysis['closest_hospital']['name']}' at {analysis['closest_hospital']['distance_m']}m"
-        if analysis["closest_hospital"]
-        else ""
-    )
     summary = (
-        f"Venues & Cooling: {analysis['walkable_fountains_under_500m']} drinking fountains and "
-        f"{analysis['walkable_shelters_under_500m']} public indoor cooling centers within 500m walking radius "
-        f"({analysis['total_drinking_fountains']} fountains total in city{hospital_info})."
+        f"Venues & Cooling: {analysis['walkable_fountains_under_500m']} drinking fountains, "
+        f"{analysis['walkable_shelters_under_500m']} public cooling shelters, and "
+        f"{analysis['walkable_parks_under_500m']} parks within 500m walking radius "
+        f"({analysis['total_drinking_fountains']} fountains and {analysis['total_cooling_shelters']} cooling buildings citywide)."
     )
 
     return ToolResult(

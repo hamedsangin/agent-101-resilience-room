@@ -1,0 +1,40 @@
+{
+  "data": [
+    {
+      "pcode": "walther",
+      "pname": "Parkhaus Waltherplatz",
+      "tname": "free",
+      "mvalue": 42
+    },
+    {
+      "pcode": "walther",
+      "pname": "Parkhaus Waltherplatz",
+      "tname": "occupied",
+      "mvalue": 358
+    },
+    {
+      "pcode": "laurin",
+      "pname": "Parkhaus Laurin",
+      "tname": "free",
+      "mvalue": 18
+    },
+    {
+      "pcode": "laurin",
+      "pname": "Parkhaus Laurin",
+      "tname": "occupied",
+      "mvalue": 72
+    },
+    {
+      "pcode": "bolzano_centro",
+      "pname": "Parcheggio Bolzano Centro / Bozen Mitte",
+      "tname": "free",
+      "mvalue": 310
+    },
+    {
+      "pcode": "bolzano_centro",
+      "pname": "Parcheggio Bolzano Centro / Bozen Mitte",
+      "tname": "occupied",
+      "mvalue": 890
+    }
+  ]
+}

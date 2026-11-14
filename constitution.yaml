@@ -56,11 +56,18 @@ powers:
           triggers an automatic audit (Part II)
     secretaries:                   # the data tools
       members:
+        # Mobility (3)
         - {id: traffic, department_id: mobility, name: Traffic, data_source: odh-mobility}
         - {id: transit, department_id: mobility, name: Transit, data_source: gtfs}
         - {id: parking, department_id: mobility, name: Parking, data_source: odh-mobility}
+        # Health (3)
         - {id: weather, department_id: health, name: Weather, data_source: open-meteo}
-        - {id: venues, department_id: operations, name: Venues, data_source: overpass}
+        - {id: meteo, department_id: health, name: Provincial Meteo, data_source: odh-meteo}
+        - {id: medical, department_id: health, name: Medical & Hospitals, data_source: overpass-mock-er}
+        # Operations (3)
+        - {id: events, department_id: operations, name: Events & Crowd, data_source: odh-tourism}
+        - {id: venues, department_id: operations, name: Venues & Cooling, data_source: overpass}
+        - {id: civil_protection, department_id: operations, name: Civil Protection, data_source: mock-protezione-civile}
       is: code, no model (the data tools)
       can: [fetch live readings and 7-day series, write every result to the ledger]
       cannot: [make judgements]

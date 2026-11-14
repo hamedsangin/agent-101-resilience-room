@@ -1,0 +1,12 @@
+{
+  "data": [
+    {
+      "tname": "temperature",
+      "mvalue": 33.8
+    },
+    {
+      "tname": "atmospheric-pressure",
+      "mvalue": 986.5
+    }
+  ]
+}
