@@ -192,6 +192,7 @@ function reduce(s, e) {
       const p = e.plan || {};
       n.stage = 4;
       n.final = { id: p.id, label: p.label, total: e.verdict?.total_cost_eur ?? cost(p.measures), measures: list(p.measures), start: p.event?.start };
+      n.ask = null;
       n.status.orchestrator = "decided";
       n.tone.orchestrator = "good";
       say(`Decided: ${p.label}.`, { tone: "good", measures: list(p.measures) });

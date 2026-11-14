@@ -393,6 +393,66 @@ def create_run(req: RunRequest) -> dict[str, Any]:
 # Frontend Event Transformer & /api Endpoints (Supporting VITE_BACKEND=1)
 # ------------------------------------------------------------------------------
 
+BUDGET_LIMIT_EUR = 40000.0
+
+
+def _norm_measures(ms: Any) -> list[dict[str, Any]]:
+    """Measures as the frontend reads them: every measure has cost_eur."""
+    out = []
+    for m in ms or []:
+        if isinstance(m, dict):
+            m = dict(m)
+            m.setdefault("cost_eur", m.get("estimated_cost_eur") or 0)
+            out.append(m)
+    return out
+
+
+def _latest_plans(conn: Any, q_id: str) -> dict[str, dict[str, Any]]:
+    """Latest revision of each plan (P1, P2) for a question, as {id: {label, measures, total}}."""
+    plans: dict[str, dict[str, Any]] = {}
+    for row in conn.execute(
+        "SELECT id, revision, plan, total_cost_eur FROM plans WHERE question_id = ? ORDER BY revision",
+        (q_id,),
+    ).fetchall():
+        try:
+            body = json.loads(row["plan"]) if row["plan"] else {}
+        except Exception:
+            body = {}
+        plans[row["id"]] = {
+            "id": row["id"],
+            "label": body.get("name") or body.get("label") or f"Option {row['id']}",
+            "measures": _norm_measures(body.get("measures")),
+            "total": float(row["total_cost_eur"] or 0),
+        }
+    return plans
+
+
+def _final_events(conn: Any, q_id: str, plan_id: str, seq: float, time_str: str) -> list[dict[str, Any]]:
+    """plan.final + run.end for the plan that was actually chosen."""
+    chosen = _latest_plans(conn, q_id).get(plan_id)
+    if not chosen:
+        return []
+    return [
+        {
+            "seq": seq + 0.1,
+            "ts": time_str,
+            "type": "plan.final",
+            "from": "orchestrator",
+            "to": "operator",
+            "plan": {"id": chosen["id"], "label": chosen["label"], "measures": chosen["measures"]},
+            "verdict": {"status": "pass", "total_cost_eur": chosen["total"]},
+        },
+        {
+            "seq": seq + 0.2,
+            "ts": time_str,
+            "type": "run.end",
+            "from": "orchestrator",
+            "status": "decided",
+            "text": "Plan decided and signed.",
+        },
+    ]
+
+
 def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, Any]]:
     """Format SQLite events into the exact event contract consumed by frontend useRoom.js."""
     ev_type = r.get("type", "")
@@ -500,7 +560,7 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
         })
 
     elif ev_type == "proposal":
-        measures = p.get("measures", [])
+        measures = _norm_measures(p.get("measures") or p.get("proposed_measures"))
         events.append({
             "seq": seq,
             "ts": time_str,
@@ -509,7 +569,7 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
             "to": "orchestrator",
             "measures": measures,
             "revision": p.get("revision", 1),
-            "text": f"Proposes {len(measures)} measures.",
+            "text": p.get("findings") or f"Proposes {len(measures)} measures.",
             "note": p.get("routing_reason", ""),
             "model": actor,
         })
@@ -517,7 +577,7 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
     elif ev_type in ("plan", "plan.merged"):
         plan_id = p.get("id", ref or "P1")
         label = p.get("name", p.get("label", f"Option {plan_id}"))
-        measures = p.get("measures", [])
+        measures = _norm_measures(p.get("measures"))
         cost_eur = p.get("total_cost_eur", 0.0)
         events.append({
             "seq": seq,
@@ -538,11 +598,12 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
     elif ev_type == "verdict":
         plan_verdicts = p.get("plan_verdicts", [])
         if plan_verdicts:
-            for pv in plan_verdicts:
+            totals = {k: v["total"] for k, v in _latest_plans(conn, q_id).items()}
+            for i, pv in enumerate(plan_verdicts):
                 p_id = pv.get("plan_id", "P1")
                 v_stat = pv.get("verdict", "pass")
                 events.append({
-                    "seq": seq,
+                    "seq": seq + i / 10,
                     "ts": time_str,
                     "type": "verdict",
                     "from": "critic",
@@ -550,7 +611,7 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
                     "plan_id": p_id,
                     "verdict": {
                         "status": v_stat,
-                        "total_cost_eur": pv.get("total_cost_eur", 0.0),
+                        "total_cost_eur": pv.get("total_cost_eur") or totals.get(p_id, 0.0),
                         "findings": pv.get("findings", []),
                         "constitution_hash": get_constitution_hash(),
                     },
@@ -573,13 +634,29 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
                 },
             })
 
+    elif ev_type == "escalation" and (str(ref or "").startswith("revision_round") or "failing_departments" in p):
+        depts = p.get("failing_departments", [])
+        events.append({
+            "seq": seq,
+            "ts": time_str,
+            "type": "revise",
+            "from": "orchestrator",
+            "to": depts,
+            "text": f"The court blocked the plan. Sends {', '.join(depts) or 'the ministries'} back to revise.",
+        })
+
     elif ev_type == "escalation":
         q_text = p.get("question", p.get("reason", "Article 5 budget limit exceeded. The Mayor must decide."))
-        options = p.get("options", [
-            {"plan_id": "P1", "label": "Option P1: Mitigate on-site", "total_cost_eur": 42500, "over_budget_by": 2500},
-            {"plan_id": "P2", "label": "Option P2: Reschedule to evening", "total_cost_eur": 38000, "over_budget_by": 0},
-        ])
-        extra = p.get("extra_options", [{"id": "cancel", "label": "Cancel event"}])
+        options = p.get("options") or [
+            {
+                "plan_id": pid,
+                "label": f"{pid}: {pl['label']}",
+                "total_cost_eur": pl["total"],
+                "over_budget_by": max(0.0, pl["total"] - BUDGET_LIMIT_EUR),
+            }
+            for pid, pl in sorted(_latest_plans(conn, q_id).items())
+        ]
+        extra = p.get("extra_options", [{"id": "reject", "label": "Reject both plans"}])
         events.append({
             "seq": seq,
             "ts": time_str,
@@ -604,6 +681,8 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
             "choice": choice,
             "reason": p.get("reason", f"Chosen by Mayor: {choice}"),
         })
+        if p.get("action") != "reject":
+            events.extend(_final_events(conn, q_id, choice, seq, time_str))
 
     elif ev_type in ("unforeseen_event", "inject"):
         events.append({
@@ -617,24 +696,53 @@ def format_event_for_frontend(r: dict[str, Any], conn: Any) -> list[dict[str, An
         })
 
     elif ev_type == "decision":
-        chosen = p.get("chosen_plan", {"id": "P1", "label": "Recommended Plan P1", "measures": []})
-        events.append({
-            "seq": seq,
-            "ts": time_str,
-            "type": "plan.final",
-            "from": "orchestrator",
-            "to": "operator",
-            "plan": chosen,
-            "verdict": {"status": "pass"},
-        })
-        events.append({
-            "seq": seq + 1,
-            "ts": time_str,
-            "type": "run.end",
-            "from": "orchestrator",
-            "status": "decided",
-            "text": "Plan decided and signed.",
-        })
+        status = p.get("status", "done")
+        last_plan = conn.execute(
+            "SELECT MAX(seq) AS s FROM events WHERE question_id = ? AND type = 'plan' AND seq < ?", (q_id, seq)
+        ).fetchone()["s"] or 0
+        judged = conn.execute(
+            "SELECT 1 FROM events WHERE question_id = ? AND type = 'verdict' AND seq > ? AND seq < ?", (q_id, last_plan, seq)
+        ).fetchone()
+        if status == "done" and not judged:
+            latest = {}
+            for row in conn.execute(
+                "SELECT id, verdict, total_cost_eur FROM plans WHERE question_id = ? ORDER BY revision", (q_id,)
+            ).fetchall():
+                latest[row["id"]] = row
+            for i, (pid, row) in enumerate(sorted(latest.items())):
+                events.append({
+                    "seq": seq - 0.5 + i / 10,
+                    "ts": time_str,
+                    "type": "verdict",
+                    "from": "critic",
+                    "to": "orchestrator",
+                    "plan_id": pid,
+                    "verdict": {
+                        "status": row["verdict"] or "pass",
+                        "total_cost_eur": row["total_cost_eur"],
+                        "findings": [],
+                        "constitution_hash": get_constitution_hash(),
+                    },
+                })
+        if status == "done":
+            # the plan the mayor chose earlier (if any) stays the decision; otherwise P1
+            row = conn.execute(
+                "SELECT ref, payload FROM events WHERE question_id = ? AND type = 'human.decision' AND seq < ? "
+                "ORDER BY seq DESC LIMIT 1",
+                (q_id, seq),
+            ).fetchone()
+            choice = row["ref"] if row and row["ref"] in ("P1", "P2") else "P1"
+            events.extend(_final_events(conn, q_id, choice, seq, time_str))
+        elif status == "deadlock":
+            events.append({
+                "seq": seq + 0.1,
+                "ts": time_str,
+                "type": "run.end",
+                "from": "orchestrator",
+                "status": "deadlock",
+                "text": "No plan passed the constitution after the revision rounds. A human must take over.",
+            })
+        # needs_human: nothing to add, the escalation already put the question to the mayor
 
     else:
         events.append({
@@ -754,7 +862,7 @@ async def api_stream_events(
                         for fev in formatted_list:
                             # CRITICAL: Do NOT send custom "event: ..." line!
                             # Omission defaults to "message", which triggers es.onmessage in useRoom.js!
-                            yield f"id: {fev.get('seq', current_seq)}\ndata: {json.dumps(fev, ensure_ascii=False)}\n\n"
+                            yield f"id: {row_dict['seq']}\ndata: {json.dumps(fev, ensure_ascii=False)}\n\n"
                 else:
                     yield ": ping\n\n"
 
@@ -890,7 +998,7 @@ def api_answer(req: ApiAnswerRequest) -> dict[str, Any]:
 @app.get("/api/logs/demo/demo-heatwave.jsonl")
 def api_demo_logs():
     """Serve the rehearsal demonstration event log for frontend replay mode."""
-    demo_file = Path("/data/aiagent/frontend/public/demo-heatwave.jsonl")
+    demo_file = Path(__file__).resolve().parent.parent / "frontend" / "public" / "demo-heatwave.jsonl"
     if not demo_file.exists():
         raise HTTPException(status_code=404, detail="Demo log file not found")
     return FileResponse(demo_file, media_type="application/x-ndjson")
