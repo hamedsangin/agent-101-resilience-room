@@ -89,6 +89,53 @@ def test_analyze_traffic_mock():
     assert res["average_bluetooth_flow_count"] == 300.0
 
 
+def test_analyze_transit_disruption_scenario():
+    alerts_data = {
+        "entity": [
+            {
+                "alert": {
+                    "header_text": {
+                        "translation": [{"text": "Bus route 10 detoured due to parade in Piazza Walther."}]
+                    }
+                }
+            },
+            {
+                "alert": {
+                    "header_text": {
+                        "translation": [{"text": "Temporary stop closure at Via Roma."}]
+                    }
+                }
+            },
+        ]
+    }
+    trip_data = {
+        "entity": [
+            {
+                "trip_update": {
+                    "stop_time_update": [
+                        {"departure": {"delay": 240}},
+                        {"departure": {"delay": 240}},
+                    ]
+                }
+            },
+            {
+                "trip_update": {
+                    "stop_time_update": [
+                        {"departure": {"delay": 240}},
+                        {"departure": {"delay": 240}},
+                    ]
+                }
+            },
+        ]
+    }
+
+    res = analyze_transit(alerts_data, trip_data)
+
+    assert res["active_disruptions_count"] == 2
+    assert res["average_delay_minutes"] == 4.0
+    assert res["monitored_trips_count"] == 2
+
+
 def test_analyze_meteo_mock():
     meteo_latest = {
         "data": [
@@ -104,6 +151,44 @@ def test_analyze_meteo_mock():
     res = analyze_provincial_meteo(meteo_latest, overview, realtime)
     assert res["average_ground_temperature_c"] == 34.5
     assert res["provincial_condition"] == "Sunny and hot"
+
+
+def test_analyze_events_walther_concert_scenario():
+    raw_data = {
+        "TotalResults": 3,
+        "Items": [
+            {
+                "Id": "EV_WALTHER_CONCERT",
+                "Active": True,
+                "Detail": {
+                    "it": {
+                        "Title": "Concerto Sinfonico Estivo Piazza Walther",
+                        "BaseText": "Grande concerto all aperto a Piazza Walther, attese 10.000 persone.",
+                    },
+                    "de": {
+                        "Title": "Sommer-Sinfoniekonzert Waltherplatz",
+                        "BaseText": "Grosses Freiluftkonzert am Waltherplatz, ca. 10.000 Besucher erwartet.",
+                    },
+                },
+                "DateBegin": "2026-11-14T16:00:00",
+                "DateEnd": "2026-11-14T22:00:00",
+            },
+            {
+                "Id": "EV_MARKET",
+                "Active": True,
+                "Detail": {
+                    "it": {"Title": "Mercato del Mercoledì", "BaseText": "Mercato cittadino in piazza."},
+                },
+            },
+        ],
+    }
+
+    res = analyze_events(raw_data, event_keyword="concert")
+
+    assert res["total_active_events_in_region"] == 3
+    assert res["events_matching_keyword"] == 1
+    assert res["events_in_walther_vicinity"] == 1
+    assert res["sample_upcoming"][0]["title"] == "Concerto Sinfonico Estivo Piazza Walther"
 
 
 def test_analyze_medical_and_civil_protection():

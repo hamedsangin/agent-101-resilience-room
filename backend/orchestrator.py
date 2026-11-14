@@ -4,10 +4,11 @@ import json
 import logging
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 import sqlite3
 
-from backend.config import CONSTITUTION_PATH, DB_PATH, OPENROUTER_API_KEY
+from backend import config
 from backend.constitution import verify_constitution
 from backend.db import emit_event, get_conn, get_constitution_hash
 from backend.llm import LLMResult, call_llm
@@ -512,7 +513,7 @@ def execute_llm_step(
     force_fallback: bool = False,
 ) -> tuple[dict[str, Any], str, int | None, int]:
     """Execute LLM call with automated fallback for offline or non-API environments."""
-    if force_fallback or not OPENROUTER_API_KEY:
+    if force_fallback or not config.OPENROUTER_API_KEY:
         return fallback_data, "rules-fallback", 0, 5
 
     system_prompt = get_agent_system_prompt(agent_key)
@@ -1195,4 +1196,398 @@ def run_orchestration(
             "plans": plans_list,
             "critic": critic_out,
             "revision_rounds": revision_round,
+        }
+
+
+def inject_event_and_replan(
+    question_id: str,
+    headline: str,
+    detail: str,
+    affected_department: str = "mobility",
+    cost_impact_eur: float = 0.0,
+    force_fallback: bool = False,
+    db_path: Path | str | None = None,
+) -> dict[str, Any]:
+    """
+    Handle live unforeseen event sprung during crisis response (Mandatory Hackathon Req #6).
+    1. Appends injected event to ledger as verified evidence.
+    2. Forces the affected department to revise its operational proposals citing the event.
+    3. Runs Cabinet Auditor check on the revised proposal.
+    4. Re-merges proposals into next plan revision round.
+    5. Re-evaluates against the Constitution and Supreme Court Critic.
+    6. Updates database and returns updated plans and verdicts.
+    """
+    with get_conn(db_path) as conn:
+        row = conn.execute("SELECT id, text, status FROM questions WHERE id = ?", (question_id,)).fetchone()
+        if not row:
+            raise ValueError(f"Question '{question_id}' not found.")
+
+        question_text = row["text"]
+        threat = detect_scenario_threat(question_text)
+        c_hash = get_constitution_hash()
+        budget_limit = 40000.0
+
+        ev_rows = conn.execute(
+            "SELECT id FROM evidence WHERE question_id = ?", (question_id,)
+        ).fetchall()
+        ev_id = f"E{len(ev_rows) + 1}"
+
+        rev_row = conn.execute(
+            "SELECT MAX(revision) AS max_rev FROM plans WHERE question_id = ?", (question_id,)
+        ).fetchone()
+        max_rev = rev_row["max_rev"] if (rev_row and rev_row["max_rev"] is not None) else 0
+        new_rev = max_rev + 1
+
+        ev_payload = {
+            "headline": headline,
+            "detail": detail,
+            "affected_department": affected_department,
+            "cost_impact_eur": cost_impact_eur,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+        ev_summary = f"[UNFORESEEN EVENT] {headline}: {detail} (Impact: +€{cost_impact_eur:.0f})"
+
+        sub_dept_map = {
+            "mobility": "traffic",
+            "traffic": "traffic",
+            "transit": "transit",
+            "parking": "parking",
+            "health": "weather",
+            "weather": "weather",
+            "meteo": "meteo",
+            "medical": "medical",
+            "operations": "civil_protection",
+            "civil_protection": "civil_protection",
+            "events": "events",
+            "venues": "venues",
+        }
+        sub_dept_id = sub_dept_map.get(affected_department.lower())
+
+        conn.execute(
+            """
+            INSERT INTO evidence (
+                question_id, id, sub_department_id, source, fetched_at,
+                value, summary, status, reason
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                question_id,
+                ev_id,
+                sub_dept_id,
+                "injected-event",
+                datetime.now(timezone.utc).isoformat(),
+                json.dumps(ev_payload, ensure_ascii=False),
+                ev_summary,
+                "accepted",
+                "Live unforeseen event injected by operator",
+            ),
+        )
+        conn.commit()
+
+        emit_event(
+            conn=conn,
+            question_id=question_id,
+            actor="operator",
+            event_type="unforeseen_event",
+            ref=ev_id,
+            payload=ev_payload,
+        )
+
+        evidence_map: dict[str, Any] = {}
+        for r in conn.execute(
+            "SELECT id, sub_department_id, source, summary, value, status FROM evidence WHERE question_id = ?",
+            (question_id,),
+        ).fetchall():
+            evidence_map[r["id"]] = dict(r)
+
+        # Retrieve previous proposals
+        proposals: dict[str, Any] = {}
+        for r in conn.execute(
+            """
+            SELECT department_id, output FROM agent_responses
+            WHERE question_id = ? AND role = 'head'
+            ORDER BY id ASC
+            """,
+            (question_id,),
+        ).fetchall():
+            d_id = r["department_id"]
+            try:
+                p_data = json.loads(r["output"])
+            except Exception:
+                p_data = {}
+            if d_id and p_data:
+                proposals[d_id] = p_data
+
+        aff_dept = affected_department.lower()
+        if aff_dept not in proposals:
+            proposals[aff_dept] = build_dynamic_head_fallback(aff_dept, threat, evidence_map)
+
+        old_prop = proposals[aff_dept]
+        revised_measures = list(old_prop.get("proposed_measures", []))
+
+        hl_lower = headline.lower()
+        if "closure" in hl_lower or "road" in hl_lower or "artery" in hl_lower or "bridge" in hl_lower:
+            m_type = "road_closure"
+        elif "transit" in hl_lower or "bus" in hl_lower or "detour" in hl_lower:
+            m_type = "extra_bus"
+        elif "flood" in hl_lower or "barrier" in hl_lower:
+            m_type = "staff_deployment"
+        elif "shelter" in hl_lower or "cooling" in hl_lower:
+            m_type = "cooling_station"
+        else:
+            m_type = "staff_deployment"
+
+        new_measure = {
+            "title": f"Emergency Response: {headline}",
+            "type": m_type,
+            "cost_eur": float(cost_impact_eur if cost_impact_eur > 0 else 5000.0),
+            "cites": [ev_id],
+            "description": f"Countermeasure addressing live event: {detail}",
+        }
+        revised_measures.append(new_measure)
+
+        rev_ev = list(old_prop.get("reviewed_evidence", []))
+        rev_ev.append({"id": ev_id, "status": "accepted", "reason": "Verified live incident"})
+
+        default_rev_prop = {
+            "department_id": aff_dept,
+            "reviewed_evidence": rev_ev,
+            "proposed_measures": revised_measures,
+            "summary": f"Emergency revision responding to unforeseen incident: {headline}",
+        }
+
+        rev_prompt = (
+            f"EMERGENCY ADAPTATION: The following unforeseen crisis event just hit Bolzano:\n"
+            f"[{ev_id}] {headline}: {detail} (Estimated cost: €{cost_impact_eur:.0f})\n\n"
+            f"Previous proposal for Department of {aff_dept.capitalize()}:\n"
+            f"{json.dumps(old_prop, indent=2)}\n\n"
+            f"Revise your department proposal. You MUST include at least one measure citing {ev_id}."
+        )
+
+        rev_out, r_model, r_tok, r_lat = execute_llm_step(
+            agent_key=f"head_{aff_dept}",
+            user_prompt=rev_prompt,
+            fallback_data=default_rev_prop,
+            force_fallback=force_fallback,
+        )
+
+        has_inj_cite = any(ev_id in m.get("cites", []) for m in rev_out.get("proposed_measures", []))
+        if not has_inj_cite:
+            rev_out.setdefault("proposed_measures", []).append(new_measure)
+
+        r_id = record_agent_response(
+            conn=conn,
+            question_id=question_id,
+            role="head",
+            department_id=aff_dept,
+            step=f"revise_injected_{new_rev}",
+            output=rev_out,
+            model=r_model,
+            prompt=rev_prompt,
+            tokens_in=r_tok,
+            latency_ms=r_lat,
+        )
+        proposals[aff_dept] = rev_out
+        emit_event(
+            conn=conn,
+            question_id=question_id,
+            actor=aff_dept,
+            event_type="proposal",
+            ref=f"#{r_id}",
+            payload=rev_out,
+        )
+
+        # Pre-merge Cabinet Audit
+        code_audit = audit_proposal_in_code(aff_dept, rev_out, evidence_map, threat)
+        aud_id = record_agent_response(
+            conn=conn,
+            question_id=question_id,
+            role="critic",
+            department_id=aff_dept,
+            step=f"audit_rev_{new_rev}",
+            output=code_audit,
+            model="rules-auditor",
+            parent_id=r_id,
+            prompt=None,
+            tokens_in=0,
+            latency_ms=5,
+        )
+        emit_event(
+            conn=conn,
+            question_id=question_id,
+            actor="auditor_general",
+            event_type="audit",
+            ref=f"#{aud_id}",
+            payload=code_audit,
+        )
+
+        # Re-merge into Plans
+        re_merge_prompt = build_merge_user_prompt(
+            question_text,
+            proposals,
+            evidence_map,
+            budget_limit_eur=budget_limit,
+            auditor_findings={aff_dept: code_audit},
+        )
+        re_default_merge = build_dynamic_merge_fallback(threat, proposals, budget_limit_eur=budget_limit)
+
+        re_merge_out, rm_model, rm_tok, rm_lat = execute_llm_step(
+            agent_key="orchestrator_merge",
+            user_prompt=re_merge_prompt,
+            fallback_data=re_default_merge,
+            force_fallback=force_fallback,
+        )
+
+        re_merge_id = record_agent_response(
+            conn=conn,
+            question_id=question_id,
+            role="orchestrator",
+            step=f"merge_rev_{new_rev}",
+            output=re_merge_out,
+            model=rm_model,
+            parent_id=r_id,
+            prompt=re_merge_prompt,
+            tokens_in=rm_tok,
+            latency_ms=rm_lat,
+        )
+
+        plans_list = re_merge_out.get("plans", re_default_merge["plans"])
+        for p in plans_list:
+            p_id = p.get("id", "P1")
+            total_cost = float(p.get("total_cost_eur", 0.0))
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO plans (
+                    question_id, id, revision, made_by, plan, total_cost_eur,
+                    constitution_hash
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    question_id,
+                    p_id,
+                    new_rev,
+                    re_merge_id,
+                    json.dumps(p, ensure_ascii=False),
+                    total_cost,
+                    c_hash,
+                ),
+            )
+            emit_event(
+                conn=conn,
+                question_id=question_id,
+                actor="orchestrator",
+                event_type="plan",
+                ref=f"{p_id}_rev{new_rev}",
+                payload=p,
+            )
+        conn.commit()
+
+        # Re-judge revised plans with Constitutional Check & Critic Court
+        re_code_check = verify_constitution(plans_list, evidence_map, threat, budget_limit_eur=budget_limit)
+        for esc in re_code_check.get("human_escalations", []):
+            emit_event(
+                conn=conn,
+                question_id=question_id,
+                actor="critic",
+                event_type="escalation",
+                ref=esc.get("rule", "must_cite"),
+                payload=esc,
+            )
+
+        re_critic_prompt = build_critic_user_prompt(
+            question_text,
+            evidence_map,
+            proposals,
+            plans_list,
+            budget_limit_eur=budget_limit,
+            auditor_findings={aff_dept: code_audit},
+        )
+        re_default_critic = re_code_check
+        critic_out, critic_model, c_tokens, c_latency = execute_llm_step(
+            agent_key="critic_court",
+            user_prompt=re_critic_prompt,
+            fallback_data=re_default_critic,
+            force_fallback=force_fallback,
+        )
+
+        if re_code_check["overall_verdict"] == "block":
+            critic_out["overall_verdict"] = "block"
+            if not critic_out.get("failing_departments"):
+                critic_out["failing_departments"] = re_code_check["failing_departments"]
+        elif re_code_check["overall_verdict"] == "needs_human":
+            critic_out["overall_verdict"] = "needs_human"
+
+        for pv in critic_out.get("plan_verdicts", []):
+            pid = pv.get("plan_id")
+            for cpv in re_code_check.get("plan_verdicts", []):
+                if cpv.get("plan_id") == pid:
+                    if cpv.get("verdict") == "block":
+                        pv["verdict"] = "block"
+                        pv["findings"] = list(dict.fromkeys(pv.get("findings", []) + cpv.get("findings", [])))
+                    elif cpv.get("verdict") == "needs_human" and pv.get("verdict") != "block":
+                        pv["verdict"] = "needs_human"
+                        pv["findings"] = list(dict.fromkeys(pv.get("findings", []) + cpv.get("findings", [])))
+
+        re_critic_id = record_agent_response(
+            conn=conn,
+            question_id=question_id,
+            role="critic",
+            step=f"verdict_rev_{new_rev}",
+            output=critic_out,
+            model=critic_model,
+            parent_id=re_merge_id,
+            prompt=re_critic_prompt,
+            tokens_in=c_tokens,
+            latency_ms=c_latency,
+        )
+
+        for pv in critic_out.get("plan_verdicts", []):
+            plan_id = pv.get("plan_id")
+            verdict = pv.get("verdict", "pass")
+            findings_json = json.dumps(pv.get("findings", []), ensure_ascii=False)
+            conn.execute(
+                """
+                UPDATE plans SET verdict = ?, findings = ?, judged_by = ?
+                WHERE question_id = ? AND id = ? AND revision = ?
+                """,
+                (verdict, findings_json, re_critic_id, question_id, plan_id, new_rev),
+            )
+
+        overall_verdict = critic_out.get("overall_verdict", "pass")
+        has_needs_human = any(
+            pv.get("verdict") == "needs_human" for pv in critic_out.get("plan_verdicts", [])
+        ) or overall_verdict == "needs_human"
+
+        if has_needs_human:
+            final_status = "needs_human"
+        elif overall_verdict == "pass":
+            final_status = "done"
+        else:
+            final_status = "deadlock"
+
+        conn.execute("UPDATE questions SET status = ? WHERE id = ?", (final_status, question_id))
+        conn.commit()
+
+        emit_event(
+            conn=conn,
+            question_id=question_id,
+            actor="orchestrator",
+            event_type="decision",
+            ref=question_id,
+            payload={
+                "status": final_status,
+                "overall_verdict": overall_verdict,
+                "revisions_count": new_rev,
+                "injected_event": headline,
+            },
+        )
+
+        return {
+            "status": "success",
+            "question_id": question_id,
+            "injected_evidence_id": ev_id,
+            "revision_round": new_rev,
+            "new_status": final_status,
+            "plans": plans_list,
+            "critic": critic_out,
         }

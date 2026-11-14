@@ -9,12 +9,12 @@ from pathlib import Path
 from typing import Any, Generator
 import yaml
 
-from .config import CONSTITUTION_PATH, DB_PATH
+from . import config
 
 
 def get_constitution_hash(path: Path | str | None = None) -> str:
     """Return SHA-256 hash of the constitution.yaml file."""
-    c_path = Path(path) if path is not None else CONSTITUTION_PATH
+    c_path = Path(path) if path is not None else config.CONSTITUTION_PATH
     if not c_path.exists():
         return "unknown"
     return hashlib.sha256(c_path.read_bytes()).hexdigest()
@@ -27,7 +27,7 @@ def load_constitution_entities(
     Parse departments (ministers) and sub-departments (secretaries)
     directly from constitution.yaml without hardcoding.
     """
-    c_path = Path(path) if path is not None else CONSTITUTION_PATH
+    c_path = Path(path) if path is not None else config.CONSTITUTION_PATH
     if not c_path.exists():
         return [], []
 
@@ -158,7 +158,7 @@ def init_db(
     Initialize SQLite database and populate departments/sub_departments dynamically
     from constitution.yaml (no hardcoded SQL entries).
     """
-    target_path = Path(db_path) if db_path is not None else DB_PATH
+    target_path = Path(db_path) if db_path is not None else config.DB_PATH
     target_path.parent.mkdir(parents=True, exist_ok=True)
 
     departments, sub_departments = load_constitution_entities(constitution_path)
@@ -188,7 +188,7 @@ def init_db(
 
 @contextmanager
 def get_conn(db_path: Path | str | None = None) -> Generator[sqlite3.Connection, None, None]:
-    target_path = Path(db_path) if db_path is not None else DB_PATH
+    target_path = Path(db_path) if db_path is not None else config.DB_PATH
     conn = sqlite3.connect(target_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")

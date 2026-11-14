@@ -179,3 +179,83 @@ class Event(BaseModel):
     type: str
     ref: str | None = None
     payload: str | None = None
+
+
+# ------------------------------------------------------------------------------
+# Human-in-the-Loop & Decision (Mandatory #3)
+# ------------------------------------------------------------------------------
+
+class HumanDecisionRequest(BaseModel):
+    action: Literal["approve", "reject", "modify_budget"]
+    decision_by: str = "Mayor of Bolzano"
+    reason: str = "Approved by municipal authority"
+    plan_id: str | None = "P1"
+    new_budget_limit_eur: float | None = None
+
+
+class HumanDecisionResponse(BaseModel):
+    status: str
+    question_id: str
+    new_status: str
+    action: str
+    decision_by: str
+    reason: str
+    plan_id: str | None = None
+
+
+# ------------------------------------------------------------------------------
+# Re-Plan on Unforeseen Event (Mandatory #6)
+# ------------------------------------------------------------------------------
+
+class InjectEventRequest(BaseModel):
+    headline: str
+    detail: str
+    affected_department: str = "mobility"
+    cost_impact_eur: float = 0.0
+    force_fallback: bool = False
+
+
+class InjectEventResponse(BaseModel):
+    status: str
+    question_id: str
+    injected_evidence_id: str
+    revision_round: int
+    new_status: str
+    plans: list[dict[str, Any]]
+    critic: dict[str, Any]
+
+
+# ------------------------------------------------------------------------------
+# Constitution & Transparent Debate (Mandatory #4)
+# ------------------------------------------------------------------------------
+
+class ConstitutionArticle(BaseModel):
+    article: int
+    name: str
+    title: str
+    entrenched: bool
+    description: str
+    action_on_violation: str
+
+
+class ConstitutionResponse(BaseModel):
+    constitution_hash: str
+    articles: list[ConstitutionArticle]
+    budget_limit_eur: float
+    duty_officer_ceiling_eur: float
+    departments: list[str]
+
+
+class DebateStep(BaseModel):
+    id: int
+    question_id: str
+    parent_id: int | None = None
+    role: str
+    department_id: str | None = None
+    step: str
+    prompt: str | None = None
+    output: Any
+    model: str
+    tokens_in: int | None = None
+    latency_ms: int | None = None
+
