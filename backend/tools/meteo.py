@@ -173,8 +173,8 @@ def get_meteo_tool_result(
 
     if threat == "heatwave":
         summary = (
-            f"Provincial Meteo (Thermal Exposure Monitoring): Ground telemetry concurs with scenario heatwave parameters across "
-            f"{analysis['ground_stations_count']} municipal sensors. Provincial health advisory warns of severe urban heat island effect across Bolzano basin."
+            f"Provincial Meteo: {temp_text} across {analysis['ground_stations_count']} sensors{narrative_text}. "
+            f"These real readings do NOT show a heat wave: the heat wave is the declared scenario overlay (see the open-meteo fact), not a measurement."
         )
     elif threat == "market":
         summary = (

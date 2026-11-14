@@ -134,15 +134,15 @@ def get_medical_tool_result(
     dist_m = analysis["closest_hospital"]["distance_m"] if analysis["closest_hospital"] else 2800
 
     summary = (
-        f"Medical Infrastructure (OSM Overpass + SABES Bed Registry): Closest acute trauma center '{closest_name}' at {dist_m}m. "
-        f"SABES emergency registry lists 120 acute beds, ER operational at {analysis['er_acute_occupancy_pct']}% capacity "
-        f"({analysis['er_available_acute_beds']} acute beds free, {analysis['triage_queue_count']} in triage queue); "
-        f"{analysis['total_pharmacies_nearby']} licensed pharmacies mapped in Bolzano municipal zone."
+        f"Medical Infrastructure (OpenStreetMap): closest hospital '{closest_name}' at {dist_m}m; "
+        f"{analysis['total_pharmacies_nearby']} pharmacies mapped nearby. "
+        f"SCENARIO ASSUMPTION, not live data (SABES publishes no live ER feed): ER assumed at {analysis['er_acute_occupancy_pct']}% capacity "
+        f"({analysis['er_available_acute_beds']} acute beds free, {analysis['triage_queue_count']} in triage queue)."
     )
 
     return ToolResult(
         sub_department_id="medical",
-        source="osm-overpass+sabes-registry",
+        source="overpass+scenario-er-assumption",
         summary=summary,
         value=analysis,
         fetched_at=datetime.now(timezone.utc).isoformat(),
