@@ -203,3 +203,59 @@ def test_gather_and_record_evidence(tmp_path: Path, monkeypatch):
         assert len(rows) == 9
         ev_ids = [r["id"] for r in rows]
         assert set(ev_ids) == {"E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9"}
+
+
+def test_flood_evidence_hydro_data(tmp_path: Path, monkeypatch):
+    test_db = tmp_path / "hydro_test.db"
+    init_db(test_db)
+    monkeypatch.setenv("SNAPSHOT", "1")
+
+    with get_conn(test_db) as conn:
+        conn.execute(
+            "INSERT INTO questions (id, text, status, constitution_hash, asked_at) VALUES ('Q_FLOOD', 'Talvera flood', 'intake', 'hash', '2026-11-14T00:00:00Z')"
+        )
+        conn.commit()
+
+        evidence_map = gather_and_record_evidence(
+            conn=conn,
+            question_id="Q_FLOOD",
+            threat="flood",
+        )
+
+        assert "E1" in evidence_map
+        assert "E2" in evidence_map
+        assert "precipitation" in evidence_map["E1"].summary.lower() or "talvera" in evidence_map["E1"].summary.lower()
+        assert "talvera" in evidence_map["E2"].summary.lower()
+        assert "82910PG" in evidence_map["E2"].summary or "water level" in evidence_map["E2"].summary.lower()
+
+
+def test_heatwave_simulation_overlay(tmp_path: Path, monkeypatch):
+    test_db = tmp_path / "heat_test.db"
+    init_db(test_db)
+    monkeypatch.setenv("SNAPSHOT", "1")
+
+    with get_conn(test_db) as conn:
+        conn.execute(
+            "INSERT INTO questions (id, text, status, constitution_hash, asked_at) VALUES ('Q_HEAT', 'Heatwave concert', 'intake', 'hash', '2026-11-14T00:00:00Z')"
+        )
+        conn.commit()
+
+        evidence_map = gather_and_record_evidence(
+            conn=conn,
+            question_id="Q_HEAT",
+            threat="heatwave",
+        )
+
+        assert "E1" in evidence_map
+        assert "Heatwave Simulation Overlay" in evidence_map["E1"].summary or "DANGER" in evidence_map["E1"].summary
+
+
+def test_parse_json_safely_repair_truncated():
+    from backend.orchestrator import parse_json_safely
+
+    # Truncated JSON missing trailing braces and quotes
+    truncated_text = '{"plans": [{"id": "P1", "name": "Talvera River Containment", "measures": [{"title": "Sandbag barrier'
+    repaired = parse_json_safely(truncated_text)
+    assert "error" not in repaired
+    assert "plans" in repaired
+    assert repaired["plans"][0]["id"] == "P1"

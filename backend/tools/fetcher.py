@@ -30,6 +30,8 @@ def gather_and_record_evidence(
     duration_h: int = 6,
     event_lat: float = BOLZANO_LAT,
     event_lon: float = BOLZANO_LON,
+    threat: str = "general",
+    intake_data: dict[str, Any] | None = None,
 ) -> dict[str, ToolResult]:
     """
     Coordinator function that executes all 9 staff data tools across the
@@ -45,9 +47,18 @@ def gather_and_record_evidence(
         (
             "E1",
             "weather",
-            lambda: get_weather_tool_result(start_time_iso=start_time_iso, duration_h=duration_h),
+            lambda: get_weather_tool_result(
+                start_time_iso=start_time_iso,
+                duration_h=duration_h,
+                threat=threat,
+                intake_data=intake_data,
+            ),
         ),
-        ("E2", "meteo", lambda: get_meteo_tool_result()),
+        (
+            "E2",
+            "meteo",
+            lambda: get_meteo_tool_result(threat=threat, intake_data=intake_data),
+        ),
         ("E3", "medical", lambda: get_medical_tool_result(event_lat=event_lat, event_lon=event_lon)),
         # Mobility (3)
         ("E4", "traffic", lambda: get_traffic_tool_result()),

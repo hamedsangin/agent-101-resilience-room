@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 
 def parse_json_safely(text: str) -> dict[str, Any]:
-    """Extract and parse JSON object from LLM response text."""
+    """Extract and parse JSON object from LLM response text with auto-repair for trailing truncation."""
     clean = text.strip()
     if clean.startswith("```json"):
         clean = clean[7:]
@@ -39,14 +39,57 @@ def parse_json_safely(text: str) -> dict[str, Any]:
     try:
         return json.loads(clean)
     except json.JSONDecodeError:
-        start = clean.find("{")
-        end = clean.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            try:
-                return json.loads(clean[start : end + 1])
-            except json.JSONDecodeError:
-                pass
-        return {"raw_text": text, "error": "Failed to parse structured JSON"}
+        pass
+
+    # Extract substring between first { and last }
+    start = clean.find("{")
+    end = clean.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        try:
+            return json.loads(clean[start : end + 1])
+        except json.JSONDecodeError:
+            pass
+
+    # Attempt truncated JSON repair by closing open quotes, brackets, and braces in reverse order
+    if start != -1:
+        fragment = clean[start:]
+        stack: list[str] = []
+        in_string = False
+        escape = False
+        for ch in fragment:
+            if escape:
+                escape = False
+                continue
+            if ch == "\\":
+                escape = True
+                continue
+            if ch == '"':
+                in_string = not in_string
+                continue
+            if not in_string:
+                if ch in ("{", "["):
+                    stack.append(ch)
+                elif ch == "}" and stack and stack[-1] == "{":
+                    stack.pop()
+                elif ch == "]" and stack and stack[-1] == "[":
+                    stack.pop()
+
+        repaired = fragment
+        if in_string:
+            repaired += '"'
+
+        for delim in reversed(stack):
+            if delim == "{":
+                repaired += "}"
+            elif delim == "[":
+                repaired += "]"
+
+        try:
+            return json.loads(repaired)
+        except json.JSONDecodeError:
+            pass
+
+    return {"raw_text": text, "error": "Failed to parse structured JSON"}
 
 
 def record_agent_response(
@@ -478,16 +521,19 @@ def execute_llm_step(
             prompt=user_prompt,
             system_prompt=system_prompt,
             json_mode=json_mode,
-            timeout=25.0,
+            timeout=60.0,
         )
         parsed = parse_json_safely(res.content)
         if "error" in parsed and fallback_data:
-            logger.warning(f"Failed to parse LLM JSON for {agent_key}, using dynamic fallback.")
-            return fallback_data, res.model, res.tokens_in, res.latency_ms
+            logger.warning(
+                f"Failed to parse LLM JSON for {agent_key} ({parsed.get('error')}). "
+                f"Raw content snippet: {res.content[:200]}... Using dynamic fallback."
+            )
+            return fallback_data, f"{res.model}+json-fallback", res.tokens_in, res.latency_ms
         return parsed, res.model, res.tokens_in, res.latency_ms
     except Exception as exc:
-        logger.warning(f"LLM call for {agent_key} failed: {exc}. Falling back to dynamic default.")
-        return fallback_data, "fallback", 0, 10
+        logger.error(f"LLM call for {agent_key} failed: {exc}. Falling back to dynamic default.", exc_info=True)
+        return fallback_data, "network-fallback", 0, 10
 
 
 def audit_proposal_in_code(
@@ -612,6 +658,8 @@ def run_orchestration(
             question_id=question_id,
             start_time_iso=f"{intake.get('date')}T{intake.get('start_time')}:00",
             duration_h=int(intake.get("duration_h", 6)),
+            threat=threat,
+            intake_data=intake,
         )
 
         # Build evidence map

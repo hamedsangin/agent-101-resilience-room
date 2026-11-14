@@ -78,15 +78,15 @@ def get_civil_protection_tool_result() -> ToolResult:
     analysis = analyze_civil_protection(raw_data)
 
     summary = (
-        f"Civil Protection Depot: {analysis['available_volunteers']} volunteers, "
-        f"{analysis['available_flood_barriers']} flood barriers, {analysis['available_mobile_pumps']} mobile pumps, "
-        f"{analysis['available_warming_shelters']} warming shelters, {analysis['available_cooling_stations']} cooling stations, "
-        f"and {analysis['available_medical_posts']} medical posts ready for rapid multi-hazard deployment."
+        f"Civil Protection Infrastructure (CIVIS Prezzario + OSM Via Druso Depot): Bolzano emergency depot at Via Druso 116. "
+        f"Equipment inventory mobilized according to official CIVIS provincial rates: {analysis['available_flood_barriers']} rapid flood barriers (€2,000/100m), "
+        f"{analysis['available_mobile_pumps']} mobile drainage pumps (€1,500/unit), {analysis['available_warming_shelters']} warming shelters, "
+        f"{analysis['available_cooling_stations']} misting cooling stations, and {analysis['available_volunteers']} volunteers on standby."
     )
 
     return ToolResult(
         sub_department_id="civil_protection",
-        source="civis-cost-catalogue",
+        source="civis-cost-catalogue+osm-druso",
         summary=summary,
         value=analysis,
         fetched_at=datetime.now(timezone.utc).isoformat(),

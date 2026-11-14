@@ -1,0 +1,20 @@
+{
+  "station_code": "82910PG",
+  "station_name": "Talfer bei Bozen / Talvera a Bolzano",
+  "river": "Talvera / Talfer",
+  "altitude_m": 288,
+  "coordinates": {
+    "lat": 46.509766,
+    "lon": 11.350182
+  },
+  "water_level_cm": 265.0,
+  "normal_water_level_cm": 95.0,
+  "warning_threshold_cm": 180.0,
+  "critical_alarm_threshold_cm": 220.0,
+  "discharge_m3_s": 165.0,
+  "normal_discharge_m3_s": 25.0,
+  "water_temperature_c": 7.4,
+  "alarm_level": "ALARM STUFE ROT / ALLERTA ROSSA",
+  "authority": "Amt für Hydrologie und Stauanlagen der Autonomen Provinz Bozen – Südtirol",
+  "timestamp": "2026-11-14T12:00:00Z"
+}

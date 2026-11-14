@@ -62,11 +62,11 @@ powers:
         - {id: parking, department_id: mobility, name: Parking, data_source: odh-mobility}
         # Health (3)
         - {id: weather, department_id: health, name: Weather, data_source: open-meteo}
-        - {id: meteo, department_id: health, name: Provincial Meteo, data_source: odh-meteo}
-        - {id: medical, department_id: health, name: Medical & Hospitals, data_source: overpass}
+        - {id: meteo, department_id: health, name: Provincial Meteo & Hydro, data_source: "odh-meteo / siag-hydro"}
+        - {id: medical, department_id: health, name: Medical & Hospitals, data_source: "overpass / sabes-registry"}
         # Operations (3)
         - {id: events, department_id: operations, name: Events & Crowd, data_source: odh-tourism}
-        - {id: venues, department_id: operations, name: Venues & Cooling, data_source: overpass}
+        - {id: venues, department_id: operations, name: Venues & Shelters, data_source: overpass}
         - {id: civil_protection, department_id: operations, name: Civil Protection, data_source: civis-cost-catalogue}
       is: code, no model (the data tools)
       can: [fetch live readings and 7-day series, write every result to the ledger]

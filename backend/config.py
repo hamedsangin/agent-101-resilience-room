@@ -29,4 +29,7 @@ OPENROUTER_API_KEY = (
 )
 OPENROUTER_BASE_URL = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "google/gemini-2.5-flash")
-OPENROUTER_MAX_TOKENS = int(os.getenv("OPENROUTER_MAX_TOKENS", "1024"))
+OPENROUTER_MAX_TOKENS = int(os.getenv("OPENROUTER_MAX_TOKENS", "4096"))
+
+# Scenario simulation overlays
+HEATWAVE_PEAK_C = float(os.getenv("HEATWAVE_PEAK_C", "36.5"))

@@ -6,10 +6,11 @@ from fastapi import APIRouter
 
 router = APIRouter(prefix="/api/mock", tags=["mock-apis"])
 
-# Default baseline data for Bolzano Regional Hospital ER
+# Baseline data for Bolzano Regional Hospital ER (SABES-ASDAA Hospital Registry)
 DEFAULT_HOSPITAL_DATA: dict[str, Any] = {
     "hospital_id": "san_maurizio_bozen",
     "hospital_name": "Ospedale Regionale San Maurizio / Krankenhaus Bozen",
+    "authority": "Azienda Sanitaria dell'Alto Adige / Südtiroler Sanitätsbetrieb (SABES-ASDAA)",
     "address": "Via Lorenz Böhler 5, 39100 Bolzano",
     "coordinates": {"lat": 46.5015, "lon": 11.3142},
     "emergency_department": {
@@ -30,10 +31,11 @@ DEFAULT_HOSPITAL_DATA: dict[str, Any] = {
     "timestamp": datetime.now(timezone.utc).isoformat(),
 }
 
-# Default inventory and unit cost catalogue for Civil Protection Depot (via Druso)
+# Equipment inventory and unit cost catalogue for Civil Protection Depot (CIVIS Alto Adige Prezzario)
 DEFAULT_CIVIL_PROTECTION_DATA: dict[str, Any] = {
     "depot_id": "protezione_civile_bolzano_druso",
     "facility_name": "Centro di Protezione Civile / Berufsfeuerwehr Bozen",
+    "authority": "Provincia Autonoma di Bolzano - Ripartizione Protezione Civile (CIVIS)",
     "address": "Via Druso 116, 39100 Bolzano",
     "coordinates": {"lat": 46.4952, "lon": 11.3325},
     "inventory": {
