@@ -19,14 +19,13 @@ DEFAULT_HOSPITAL_DATA: dict[str, Any] = {
         "available_acute_beds": 14,
         "triage_queue_count": 23,
         "average_wait_minutes": 75,
-        "heat_stroke_admissions_today": 8,
+        "acute_admissions_today": 18,
         "status": "near_capacity",
     },
     "ambulances_on_standby": 2,
     "surge_capacity_available": False,
     "clinical_note": (
-        "ER acute capacity at 88.3% due to seasonal respiratory and heat exhaustion cases. "
-        "Mass gathering casualties exceeding 15 patients would require regional patient diversion."
+        "ER acute capacity at 88.3%. Mass gathering casualties exceeding 15 patients would require regional patient diversion."
     ),
     "timestamp": datetime.now(timezone.utc).isoformat(),
 }
@@ -50,6 +49,24 @@ DEFAULT_CIVIL_PROTECTION_DATA: dict[str, Any] = {
             "cost_per_unit_eur": 1200.0,
             "setup_time_hours": 1.0,
         },
+        "flood_barrier": {
+            "name": "Modular rapid-deployment flood barrier (100m)",
+            "available_units": 6,
+            "cost_per_unit_eur": 2000.0,
+            "setup_time_hours": 1.5,
+        },
+        "mobile_pump": {
+            "name": "Submersible flood water drainage pump system",
+            "available_units": 8,
+            "cost_per_unit_eur": 1500.0,
+            "setup_time_hours": 1.0,
+        },
+        "warming_shelter": {
+            "name": "Heated emergency shelter tent (50-person capacity)",
+            "available_units": 6,
+            "cost_per_unit_eur": 1800.0,
+            "setup_time_hours": 1.5,
+        },
         "shade_area": {
             "name": "Modular UV-reflective shade canopy (100 m²)",
             "available_units": 10,
@@ -69,26 +86,36 @@ DEFAULT_CIVIL_PROTECTION_DATA: dict[str, Any] = {
             "setup_time_hours": 0.5,
         },
         "volunteer_staff": {
-            "name": "Civil protection trained volunteer (hydration & crowd guidance)",
+            "name": "Civil protection trained volunteer (hydration, barriers & crowd guidance)",
             "available_units": 80,
             "cost_per_unit_eur": 150.0,
             "setup_time_hours": 0.5,
         },
-    },
-    "standard_heat_packages": {
-        "moderate_heat": {
-            "cooling_station": 2,
-            "water_point": 2,
-            "volunteer_staff": 15,
-            "total_estimated_eur": 9650.0,
+        "crowd_marshals": {
+            "name": "Civil protection crowd safety marshal",
+            "available_units": 50,
+            "cost_per_unit_eur": 150.0,
+            "setup_time_hours": 0.5,
         },
-        "extreme_danger_heat": {
-            "cooling_station": 5,
-            "water_point": 3,
-            "shade_area": 4,
-            "medical_post": 2,
-            "volunteer_staff": 40,
-            "total_estimated_eur": 32300.0,
+    },
+    "standard_emergency_packages": {
+        "heatwave_mitigation": {
+            "cooling_station": 3,
+            "water_point": 2,
+            "volunteer_staff": 20,
+            "total_estimated_eur": 12900.0,
+        },
+        "flood_containment": {
+            "flood_barrier": 4,
+            "mobile_pump": 4,
+            "volunteer_staff": 30,
+            "total_estimated_eur": 18500.0,
+        },
+        "winter_market_crowd": {
+            "warming_shelter": 2,
+            "medical_post": 1,
+            "volunteer_staff": 25,
+            "total_estimated_eur": 10850.0,
         },
     },
     "timestamp": datetime.now(timezone.utc).isoformat(),

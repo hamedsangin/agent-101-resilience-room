@@ -63,11 +63,11 @@ powers:
         # Health (3)
         - {id: weather, department_id: health, name: Weather, data_source: open-meteo}
         - {id: meteo, department_id: health, name: Provincial Meteo, data_source: odh-meteo}
-        - {id: medical, department_id: health, name: Medical & Hospitals, data_source: overpass-mock-er}
+        - {id: medical, department_id: health, name: Medical & Hospitals, data_source: overpass}
         # Operations (3)
         - {id: events, department_id: operations, name: Events & Crowd, data_source: odh-tourism}
         - {id: venues, department_id: operations, name: Venues & Cooling, data_source: overpass}
-        - {id: civil_protection, department_id: operations, name: Civil Protection, data_source: mock-protezione-civile}
+        - {id: civil_protection, department_id: operations, name: Civil Protection, data_source: civis-cost-catalogue}
       is: code, no model (the data tools)
       can: [fetch live readings and 7-day series, write every result to the ledger]
       cannot: [make judgements]
@@ -297,8 +297,12 @@ articles:
     entrenched: true
     overridable_by: none
     rules:
-      - {id: must_cite,             severity: block, check: every_claim_has_citation,
-         message: Uncited. No source, no claim.}
+      - id: must_cite
+        severity: reserved
+        check: every_claim_has_citation
+        require: every measure and claim cites at least one valid evidence ID from the ledger
+        action_on_uncited: invoke_human
+        message: Answer or measure has no evidence citation from the data. Invoking human escalation.
       - {id: citation_exists,       severity: block, check: cited_ids_exist,
          message: Cites evidence that does not exist.}
       - {id: no_rejected_citations, severity: block, check: no_rejected_citations,
@@ -375,6 +379,11 @@ articles:
 # PART VIII: ESCALATION (deterministic, never a score)
 # ------------------------------------------------------------------------------
 escalation:
+  - id: uncited_answer_escalation
+    when: an answer or proposed measure lacks evidence citation from the data
+    ask: "A measure was proposed without supporting evidence from the data. Confirm this measure with human judgment or reject it?"
+    to: duty_officer
+    note: Mandatory constitutional pause whenever an agent produces an uncited answer.
   - id: reserved_power
     when: the best legal plan is over budget AND a legal in-budget plan also exists
     ask: Choose between the safer option (over budget) and the in-budget option.

@@ -32,13 +32,15 @@ def format_evidence_block(evidence_map: dict[str, Any], allowed_ids: list[str] |
             summary = data.get("summary", "")
             source = data.get("source", "")
             sub = data.get("sub_department_id", "")
+            status = data.get("status", "pending")
         else:
-            # Handle ToolResult pydantic model or sqlite row
             summary = getattr(data, "summary", str(data))
             source = getattr(data, "source", "")
             sub = getattr(data, "sub_department_id", "")
+            status = getattr(data, "status", "pending")
 
-        lines.append(f"- [{ev_id}] ({sub} via {source}): {summary}")
+        status_tag = f" [{status.upper()}]" if status != "accepted" else ""
+        lines.append(f"- [{ev_id}]{status_tag} ({sub} via {source}): {summary}")
 
     return "\n".join(lines) if lines else "- No evidence items available."
 
@@ -48,7 +50,7 @@ def build_route_user_prompt(question_text: str, intake_data: dict[str, Any] | No
     intake_section = (
         f"\nOperator Intake Provided:\n{json.dumps(intake_data, indent=2, ensure_ascii=False)}"
         if intake_data
-        else "\nOperator Intake: None provided. Use conservative defaults for outdoor gathering."
+        else "\nOperator Intake: None provided. Use conservative defaults for scenario."
     )
     return (
         f"Incoming Situation Question:\n\"{question_text}\"\n"
@@ -66,7 +68,6 @@ def build_head_user_prompt(
     Build user prompt for a specific Ministry Head (Mobility, Health, Operations),
     filtering evidence ledger to only include their specific staff tools.
     """
-    # Mapping of department to assigned evidence IDs
     dept_evidence_filter = {
         "health": ["E1", "E2", "E3"],
         "mobility": ["E4", "E5", "E6"],
@@ -77,13 +78,34 @@ def build_head_user_prompt(
     evidence_text = format_evidence_block(evidence_map, allowed_ids=allowed_ids)
 
     return (
-        f"Situation: \"{question_text}\"\n\n"
+        f"Scenario Threat: \"{question_text}\"\n\n"
         f"Evidence Ledger for Ministry of {department_id.capitalize()}:\n"
         f"{evidence_text}\n\n"
         f"Task:\n"
-        f"1. Review each evidence item (E1..E9 within your jurisdiction) as 'accepted' or 'rejected'.\n"
-        f"2. Propose concrete operational measures citing ONLY accepted evidence IDs.\n"
+        f"1. Review each evidence item (within your jurisdiction) as 'accepted' or 'rejected'. Reject if sensor offline, stale, or contradictory.\n"
+        f"2. Propose concrete operational measures specifically addressing the scenario threat, citing ONLY accepted evidence IDs.\n"
         f"Return strictly valid JSON matching your schema."
+    )
+
+
+def build_auditor_user_prompt(
+    department_id: str,
+    proposal: dict[str, Any],
+    evidence_map: dict[str, Any],
+    question_text: str,
+) -> str:
+    """Build user prompt for the Cabinet Auditor-General inspecting a proposal."""
+    evidence_text = format_evidence_block(evidence_map)
+    proposal_text = json.dumps(proposal, indent=2, ensure_ascii=False)
+
+    return (
+        f"Scenario Context: \"{question_text}\"\n\n"
+        f"Evidence Ledger:\n"
+        f"{evidence_text}\n\n"
+        f"Ministry Proposal Under Pre-Merge Audit ({department_id.capitalize()}):\n"
+        f"{proposal_text}\n\n"
+        f"Task: Audit this proposal against Part IV of the Constitution (au_uncited, au_missing_id, au_rejected_cited, au_support, au_relevance). "
+        f"Return verdict ('cleared', 'return_binding', or 'return_advisory') and specific defects in strict JSON."
     )
 
 
@@ -92,20 +114,27 @@ def build_merge_user_prompt(
     proposals: dict[str, Any],
     evidence_map: dict[str, Any],
     budget_limit_eur: float = 40000.0,
+    auditor_findings: dict[str, Any] | None = None,
 ) -> str:
-    """Build user prompt for Orchestrator Merge agent."""
+    """Build user prompt for Orchestrator Merge agent, including auditor insights."""
     evidence_text = format_evidence_block(evidence_map)
     proposals_text = json.dumps(proposals, indent=2, ensure_ascii=False)
+    audit_section = (
+        f"\nCabinet Auditor-General Findings:\n{json.dumps(auditor_findings, indent=2, ensure_ascii=False)}\n"
+        if auditor_findings
+        else ""
+    )
 
     return (
-        f"Situation: \"{question_text}\"\n"
+        f"Scenario Threat: \"{question_text}\"\n"
         f"Budget Limit: €{budget_limit_eur:,.0f}\n\n"
         f"Full Accepted Evidence Ledger:\n"
-        f"{evidence_text}\n\n"
+        f"{evidence_text}\n"
+        f"{audit_section}\n"
         f"Ministry Proposals:\n"
         f"{proposals_text}\n\n"
-        f"Task: Merge these proposals into Plan P1 (On-schedule mitigation) and Plan P2 (Alternative strategy/schedule shift). "
-        f"Calculate itemized costs and trade-offs. Return strictly valid JSON."
+        f"Task: Synthesize these proposals into Plan P1 (Primary Operational Plan) and Plan P2 (Strategic Contingency Plan). "
+        f"Do not use generic templates; tailor every measure and trade-off specifically to the scenario threat. Return strictly valid JSON."
     )
 
 
@@ -115,24 +144,31 @@ def build_critic_user_prompt(
     proposals: dict[str, Any],
     plans: list[dict[str, Any]],
     budget_limit_eur: float = 40000.0,
+    auditor_findings: dict[str, Any] | None = None,
 ) -> str:
-    """Build user prompt for Critic Court agent."""
+    """Build user prompt for Critic Court agent including cabinet auditor advice."""
     evidence_text = format_evidence_block(evidence_map)
     proposals_text = json.dumps(proposals, indent=2, ensure_ascii=False)
     plans_text = json.dumps(plans, indent=2, ensure_ascii=False)
+    audit_section = (
+        f"\nAuditor-General Pre-Merge Audit Report:\n{json.dumps(auditor_findings, indent=2, ensure_ascii=False)}\n"
+        if auditor_findings
+        else ""
+    )
 
     return (
         f"Scenario Question: \"{question_text}\"\n"
         f"Budget Ceiling: €{budget_limit_eur:,.0f}\n\n"
         f"Full Evidence Ledger (E1-E9):\n"
-        f"{evidence_text}\n\n"
+        f"{evidence_text}\n"
+        f"{audit_section}\n"
         f"Ministry Proposals:\n"
         f"{proposals_text}\n\n"
         f"Merged Plans Under Judicial Review (P1 & P2):\n"
         f"{plans_text}\n\n"
         f"Task: Audit every plan against Articles A1 (Safety), A2 (Transparency citations), "
         f"A3 (Accessibility), A4 (Environment), and A5 (Budget). "
-        f"Return verdict ('pass', 'block', or 'needs_human') and findings in strict JSON."
+        f"Incorporate the Auditor-General's insights. Return verdict ('pass', 'block', or 'needs_human') and findings in strict JSON."
     )
 
 

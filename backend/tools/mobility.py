@@ -58,29 +58,38 @@ def analyze_parking(
     parking_raw: dict[str, Any],
     echarging_raw: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Calculate free slots, total capacity, occupancy rate, and EV charging status."""
+    """Calculate free slots, total capacity, occupancy rate, and EV charging status for Bolzano."""
     items = parking_raw.get("data", [])
     total_free = 0
     total_occupied = 0
     facilities: dict[str, dict[str, Any]] = {}
 
     for record in items:
-        pcode = record.get("pcode") or record.get("scode") or "unknown"
-        tname = record.get("tname", "")
+        # Ignore broken provincial sensors reporting negative or absurd values
         mval = record.get("mvalue")
+        try:
+            val_num = int(float(mval)) if mval is not None else 0
+        except (ValueError, TypeError):
+            continue
+
+        if val_num < 0 or val_num > 3000:
+            continue
+
+        pcode = str(record.get("pcode") or record.get("scode") or "unknown")
+        # Filter out broken or non-Bolzano test stations
+        if "test" in pcode.lower() or pcode.startswith("900"):
+            continue
+
+        pname = record.get("pname", pcode)
+        tname = str(record.get("tname", "")).lower()
 
         if pcode not in facilities:
             facilities[pcode] = {
                 "pcode": pcode,
-                "pname": record.get("pname", pcode),
+                "pname": pname,
                 "free": 0,
                 "occupied": 0,
             }
-
-        try:
-            val_num = int(float(mval)) if mval is not None else 0
-        except (ValueError, TypeError):
-            val_num = 0
 
         if tname == "free":
             facilities[pcode]["free"] = val_num

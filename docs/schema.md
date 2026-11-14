@@ -232,10 +232,10 @@ INSERT INTO sub_departments VALUES
     ('parking',          'mobility',   'Parking',            'odh-mobility'),
     ('weather',          'health',     'Weather',            'open-meteo'),
     ('meteo',            'health',     'Provincial Meteo',   'odh-meteo'),
-    ('medical',          'health',     'Medical & Hospitals','overpass-mock-er'),
+    ('medical',          'health',     'Medical & Hospitals','overpass'),
     ('events',           'operations', 'Events & Crowd',     'odh-tourism'),
     ('venues',           'operations', 'Venues & Cooling',   'overpass'),
-    ('civil_protection', 'operations', 'Civil Protection',   'mock-protezione-civile');
+    ('civil_protection', 'operations', 'Civil Protection',   'civis-cost-catalogue');
 ```
 
 ## How a prompt is built

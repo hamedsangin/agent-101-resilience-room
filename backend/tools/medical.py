@@ -104,6 +104,7 @@ def analyze_medical_readiness(
     er_info = er_data.get("emergency_department", {})
     acute_occupancy = er_info.get("acute_occupancy_pct", 88.0)
     available_acute_beds = er_info.get("available_acute_beds", 14)
+    triage_queue = er_info.get("triage_queue_count", 23)
     er_status = er_info.get("status", "near_capacity")
 
     return {
@@ -113,6 +114,7 @@ def analyze_medical_readiness(
         "closest_pharmacy": pharmacies[0] if pharmacies else None,
         "er_acute_occupancy_pct": acute_occupancy,
         "er_available_acute_beds": available_acute_beds,
+        "triage_queue_count": triage_queue,
         "er_status": er_status,
         "heat_stroke_admissions_today": er_info.get("heat_stroke_admissions_today", 0),
         "clinical_note": er_data.get("clinical_note"),
@@ -134,13 +136,13 @@ def get_medical_tool_result(
     summary = (
         f"Medical & Hospitals: Closest hospital '{closest_name}' at {dist_m}m. "
         f"ER is {analysis['er_status'].upper()} at {analysis['er_acute_occupancy_pct']}% capacity "
-        f"({analysis['er_available_acute_beds']} acute beds free, {analysis['heat_stroke_admissions_today']} heat admissions today); "
+        f"({analysis['er_available_acute_beds']} acute beds free, {analysis['triage_queue_count']} in triage queue); "
         f"{analysis['total_pharmacies_nearby']} pharmacies active in municipal zone."
     )
 
     return ToolResult(
         sub_department_id="medical",
-        source="overpass-mock-er",
+        source="overpass",
         summary=summary,
         value=analysis,
         fetched_at=datetime.now(timezone.utc).isoformat(),

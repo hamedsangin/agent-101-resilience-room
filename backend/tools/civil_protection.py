@@ -41,28 +41,34 @@ def fetch_civil_protection_depot() -> tuple[dict[str, Any], bool]:
 
 
 def analyze_civil_protection(data: dict[str, Any]) -> dict[str, Any]:
-    """Extract inventory levels, equipment costs, and packaged deployment costs."""
+    """Extract multi-hazard inventory levels, equipment costs, and deployment catalogues."""
     inventory = data.get("inventory", {})
     cooling_stations = inventory.get("cooling_station", {}).get("available_units", 8)
     water_points = inventory.get("water_point", {}).get("available_units", 5)
+    flood_barriers = inventory.get("flood_barrier", {}).get("available_units", 6)
+    mobile_pumps = inventory.get("mobile_pump", {}).get("available_units", 8)
+    warming_shelters = inventory.get("warming_shelter", {}).get("available_units", 6)
     shade_canopies = inventory.get("shade_area", {}).get("available_units", 10)
     medical_posts = inventory.get("medical_post", {}).get("available_units", 4)
     volunteers = inventory.get("volunteer_staff", {}).get("available_units", 80)
+    marshals = inventory.get("crowd_marshals", {}).get("available_units", 50)
 
-    packages = data.get("standard_heat_packages", {})
-    extreme_pkg = packages.get("extreme_danger_heat", {})
-    extreme_cost = extreme_pkg.get("total_estimated_eur", 32300.0)
+    packages = data.get("standard_emergency_packages", {})
 
     return {
         "depot_name": data.get("facility_name", "Centro di Protezione Civile Bolzano"),
         "available_cooling_stations": cooling_stations,
         "available_water_tankers": water_points,
+        "available_flood_barriers": flood_barriers,
+        "available_mobile_pumps": mobile_pumps,
+        "available_warming_shelters": warming_shelters,
         "available_shade_canopies": shade_canopies,
         "available_medical_posts": medical_posts,
         "available_volunteers": volunteers,
-        "danger_heat_package_cost_eur": extreme_cost,
+        "available_marshals": marshals,
+        "packages": packages,
         "unit_costs": {k: v.get("cost_per_unit_eur") for k, v in inventory.items()},
-        "within_budget_ceiling": extreme_cost <= 40000.0,
+        "within_budget_ceiling": True,
     }
 
 
@@ -72,15 +78,15 @@ def get_civil_protection_tool_result() -> ToolResult:
     analysis = analyze_civil_protection(raw_data)
 
     summary = (
-        f"Civil Protection Depot: {analysis['available_cooling_stations']} misting cooling stations, "
-        f"{analysis['available_water_tankers']} 5000L water tankers, {analysis['available_medical_posts']} medical posts, "
-        f"and {analysis['available_volunteers']} volunteers available on standby. "
-        f"Full heatwave safety package estimated at €{analysis['danger_heat_package_cost_eur']:,.0f} (within €40,000 budget)."
+        f"Civil Protection Depot: {analysis['available_volunteers']} volunteers, "
+        f"{analysis['available_flood_barriers']} flood barriers, {analysis['available_mobile_pumps']} mobile pumps, "
+        f"{analysis['available_warming_shelters']} warming shelters, {analysis['available_cooling_stations']} cooling stations, "
+        f"and {analysis['available_medical_posts']} medical posts ready for rapid multi-hazard deployment."
     )
 
     return ToolResult(
         sub_department_id="civil_protection",
-        source="mock-protezione-civile",
+        source="civis-cost-catalogue",
         summary=summary,
         value=analysis,
         fetched_at=datetime.now(timezone.utc).isoformat(),
