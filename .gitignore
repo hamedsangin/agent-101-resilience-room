@@ -12,6 +12,10 @@ __pycache__/
 logs/
 data/snapshot/
 
+# Local SQLite files
+backend/database/*.db
+backend/database/*.sqlite3
+
 # OS / editor
 .DS_Store
 Thumbs.db

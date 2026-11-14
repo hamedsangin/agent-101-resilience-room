@@ -1,435 +1,954 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Resilience Room Architecture</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@500&display=swap">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resilience Room Constitution</title>
 <style>
-/* Layout: one reading column; the system diagram breaks wider; reference sections below it. */
-:root {
-  --bg: #F2F4F6; --surface: #FFFFFF; --ink: #16202A; --muted: #556270; --line: #C3CCD5;
-  --accent: #0E6C73;   /* Talfer river teal: the system's own colour */
-  --block: #B8322A; --soft: #A0640E; --human: #5B45B0; --pass: #2C7A4B; --heat: #CF4F16;
-  --font: "Public Sans", "Segoe UI", system-ui, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+:root{
+  --bg:#f5f7fa; --panel:#ffffff; --ink:#14233b; --muted:#5b6b82; --line:#d9e0ea;
+  --navy:#1b2b47; --blue:#0aa0ff; --green:#1fae7a; --orange:#f0803c; --pink:#e0449b; --red:#d6455d; --amber:#c98a0b;
+  --code-bg:#101a2c; --code-ink:#d7e3f5;
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #0F151B; --surface: #18212B; --ink: #E6EBF0; --muted: #9AA8B5; --line: #34424F;
-  --accent: #46B5BD; --block: #F0695D; --soft: #E3A647; --human: #A795F2; --pass: #5DC58A; --heat: #F48A50;
-  color-scheme: dark } }
-:root[data-theme="dark"] {
-  --bg: #0F151B; --surface: #18212B; --ink: #E6EBF0; --muted: #9AA8B5; --line: #34424F;
-  --accent: #46B5BD; --block: #F0695D; --soft: #E3A647; --human: #A795F2; --pass: #5DC58A; --heat: #F48A50;
-  color-scheme: dark }
-
-* { box-sizing: border-box }
-body { background: var(--bg); color: var(--ink); font: 400 16px/1.6 var(--font); margin: 0 }
-.wrap { max-width: 1180px; margin: 0 auto; padding-block: 40px 72px;
-  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
-.col { max-width: 760px }
-h1 { font-size: clamp(2rem, 4.6vw, 3.1rem); line-height: 1.05; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 14px; text-wrap: balance }
-h2 { font-size: 1.45rem; line-height: 1.2; font-weight: 700; margin: 0 0 12px; text-wrap: balance }
-h3 { font-size: 1rem; margin: 0 0 4px; font-weight: 700 }
-p { margin: 0 0 12px }
-.lede { font-size: 1.12rem; color: var(--muted); max-width: 64ch }
-section { margin-top: 64px }
-code, .id { font-family: var(--mono); font-size: 0.86em }
-.muted { color: var(--muted) }
-
-.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 22px; font-size: 0.9rem; color: var(--muted) }
-.legend span { display: inline-flex; align-items: center; gap: 7px }
-.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 2px solid currentColor }
-
-figure { margin: 32px 0 0 }
-.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px }
-.scroll svg { display: block; width: 100%; min-width: 940px; height: auto }
-figcaption { font-size: 0.88rem; color: var(--muted); margin-top: 10px }
-
-/* SVG styling: all colours come from tokens so both themes work */
-svg text { font-family: var(--font); fill: var(--ink); font-size: 12px }
-svg .t { font-weight: 700; font-size: 14px }
-svg .s { fill: var(--muted) }
-svg .cap { fill: var(--muted); font-size: 12px; font-weight: 600 }
-svg .mono { font-family: var(--mono); font-size: 11px }
-svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5 }
-svg .src { fill: color-mix(in srgb, var(--accent) 7%, var(--surface)); stroke: color-mix(in srgb, var(--accent) 45%, var(--line)); stroke-width: 1.2 }
-svg .ledger { fill: color-mix(in srgb, var(--accent) 12%, var(--surface)); stroke: var(--accent); stroke-width: 1.8 }
-svg .chip { fill: var(--surface); stroke: color-mix(in srgb, var(--accent) 50%, var(--line)) }
-svg .agent { fill: var(--surface); stroke: var(--ink); stroke-width: 1.6 }
-svg .court { fill: color-mix(in srgb, var(--ink) 6%, var(--surface)); stroke: var(--ink); stroke-width: 2.6 }
-svg .law { fill: color-mix(in srgb, var(--accent) 10%, var(--surface)); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 0 }
-svg .blk { fill: color-mix(in srgb, var(--block) 12%, var(--surface)); stroke: var(--block); stroke-width: 2 }
-svg .ok { fill: color-mix(in srgb, var(--pass) 12%, var(--surface)); stroke: var(--pass); stroke-width: 2 }
-svg .hum { fill: color-mix(in srgb, var(--human) 12%, var(--surface)); stroke: var(--human); stroke-width: 2 }
-svg .evt { fill: color-mix(in srgb, var(--heat) 10%, var(--surface)); stroke: var(--heat); stroke-width: 2; stroke-dasharray: 6 4 }
-svg .log { fill: color-mix(in srgb, var(--muted) 10%, var(--surface)); stroke: var(--muted); stroke-width: 1.4 }
-svg .a { fill: none; stroke: var(--ink); stroke-width: 1.6 }
-svg .a-blk { fill: none; stroke: var(--block); stroke-width: 1.8 }
-svg .a-ok { fill: none; stroke: var(--pass); stroke-width: 1.8 }
-svg .a-hum { fill: none; stroke: var(--human); stroke-width: 1.8 }
-svg .a-evt { fill: none; stroke: var(--heat); stroke-width: 1.8; stroke-dasharray: 6 4 }
-svg .a-law { fill: none; stroke: var(--accent); stroke-width: 1.8 }
-svg .h-ink { fill: var(--ink) } svg .h-blk { fill: var(--block) } svg .h-ok { fill: var(--pass) }
-svg .h-hum { fill: var(--human) } svg .h-evt { fill: var(--heat) } svg .h-law { fill: var(--accent) }
-svg .red { fill: var(--block) } svg .grn { fill: var(--pass) } svg .vio { fill: var(--human) } svg .org { fill: var(--heat) } svg .tea { fill: var(--accent) }
-
-/* Reference sections */
-.why { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px 32px; margin-top: 18px }
-.why div { min-width: 0 }
-.why p { color: var(--muted); margin: 0 }
-
-ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 18px 0 0; display: grid; gap: 14px; max-width: 760px }
-ol.steps li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start }
-ol.steps li::before { content: counter(s); font-weight: 800; color: var(--accent); font-size: 1.1rem; line-height: 1.5;
-  border-right: 2px solid var(--line); text-align: left }
-ol.steps b { font-weight: 700 }
-
-.articles { margin-top: 18px; border-top: 1px solid var(--line) }
-.art { display: grid; grid-template-columns: 64px minmax(0, 1fr) 190px; gap: 8px 20px; padding: 18px 0; border-bottom: 1px solid var(--line); align-items: start }
-.art .num { font-weight: 800; font-size: 1.5rem; line-height: 1.1; color: var(--accent) }
-.art p { margin: 4px 0 0; color: var(--muted) }
-.art .who { font-size: 0.9rem }
-.pill { display: inline-block; font-size: 0.78rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; border: 1.5px solid currentColor; margin: 0 6px 6px 0 }
-.pill.block { color: var(--block) } .pill.soft { color: var(--soft) } .pill.reserved { color: var(--human) } .pill.pass { color: var(--pass) }
-.lock { color: var(--ink); font-weight: 700 }
-
-.powers { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 18px }
-.power { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0 }
-.power.court { border: 2px solid var(--ink) }
-.power.mayor { border: 2px solid var(--human) }
-.power ul { margin: 6px 0 0; padding-left: 18px; font-size: 0.93rem }
-.power .lbl { font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-top: 10px }
-.power .no li::marker { content: "✕  "; color: var(--block) }
-.power .yes li::marker { content: "✓  "; color: var(--pass) }
-
-.triggers { display: grid; gap: 0; margin-top: 18px; border-top: 1px solid var(--line); max-width: 860px }
-.trig { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 6px 22px; padding: 14px 0; border-bottom: 1px solid var(--line) }
-.trig .q { color: var(--human); font-weight: 600; margin-top: 2px }
-
-.demo { margin-top: 18px; display: grid; gap: 14px; max-width: 860px; list-style: none; padding: 0; counter-reset: d }
-.demo li { counter-increment: d; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px }
-.demo li::before { content: counter(d); font-weight: 800; color: var(--heat); font-size: 1.1rem; line-height: 1.5 }
-.demo .test { font-family: var(--mono); font-size: 0.8rem; color: var(--pass); display: block; margin-top: 2px; overflow-wrap: anywhere }
-
-.team { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-top: 18px }
-.team div { border-top: 3px solid var(--accent); padding-top: 10px; min-width: 0 }
-.team p { color: var(--muted); font-size: 0.94rem; margin: 2px 0 0 }
-.status { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px }
-.status span { font-size: 0.85rem; padding: 4px 10px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line) }
-.status .done { border-color: var(--pass); color: var(--pass); font-weight: 600 }
-
-@media (max-width: 640px) {
-  .art { grid-template-columns: 44px minmax(0, 1fr) }
-  .art .who { grid-column: 2 }
-  .trig { grid-template-columns: 1fr }
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1626; --panel:#16223a; --ink:#e6edf7; --muted:#9bacc4; --line:#2a3a58;
+    --code-bg:#0a111f; --code-ink:#d7e3f5;
+  }
 }
+:root[data-theme="dark"]{
+  --bg:#0e1626; --panel:#16223a; --ink:#e6edf7; --muted:#9bacc4; --line:#2a3a58;
+  --code-bg:#0a111f; --code-ink:#d7e3f5;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header.hero{background:var(--navy);color:#fff;padding:40px 16px 32px}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px}
+header.hero .wrap{padding:0}
+.eyebrow{color:var(--blue);font-size:12px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+h1{margin:6px 0 8px;font-size:clamp(26px,5vw,40px);line-height:1.15}
+.hero p{margin:0;max-width:680px;color:#c4d2e6}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.pill{padding:5px 12px;border-radius:999px;font-size:13px;font-weight:600;color:#10203a}
+nav.toc{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line)}
+nav.toc .wrap{display:flex;gap:4px;overflow-x:auto;padding:8px 16px}
+nav.toc a{white-space:nowrap;color:var(--muted);text-decoration:none;font-size:14px;padding:6px 12px;border-radius:8px}
+nav.toc a:hover{background:var(--bg);color:var(--ink)}
+section{padding:36px 0 8px}
+h2{font-size:26px;margin:0 0 6px}
+h3{font-size:18px;margin:26px 0 8px}
+.lede{color:var(--muted);margin:0 0 20px;max-width:720px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:14px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.card h4{margin:0 0 6px;font-size:16px}
+.card p{margin:0 0 8px;color:var(--muted);font-size:15px}
+.card ul{margin:0;padding-left:18px;font-size:14.5px}
+.card li{margin:2px 0}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.03em;padding:2px 8px;border-radius:6px;color:#fff;vertical-align:middle}
+.t-block{background:var(--red)} .t-soft{background:var(--amber)} .t-res{background:var(--orange)}
+.t-ent{background:var(--navy)} .t-wai{background:var(--green)}
+.t-bind{background:var(--red)} .t-adv{background:var(--amber)}
+table{width:100%;border-collapse:collapse;font-size:14.5px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--bg);font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+tr:last-child td{border-bottom:none}
+.tablewrap{overflow-x:auto;margin-bottom:14px;border-radius:12px}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em}
+td code{background:var(--bg);padding:1px 5px;border-radius:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:3px 9px;font-size:13px}
+.chip b{font-weight:600}
+.chip i{color:var(--muted);font-style:normal;font-size:12px}
+
+/* workflow */
+.diagram{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;overflow-x:auto}
+.diagram svg{width:100%;min-width:640px;height:auto;display:block}
+svg text{fill:var(--ink);font:13px system-ui,sans-serif}
+svg .small{font-size:11px;fill:var(--muted)}
+svg .bold{font-weight:700}
+svg .box{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+svg .navy{fill:var(--navy);stroke:var(--navy)} svg .navy text,svg text.w{fill:#fff}
+svg .b-blue{stroke:var(--blue);stroke-width:2.2}
+svg .b-green{stroke:var(--green);stroke-width:2.2}
+svg .b-orange{stroke:var(--orange);stroke-width:2.2}
+svg .b-pink{stroke:var(--pink);stroke-width:2.2}
+svg .b-red{stroke:var(--red);stroke-width:2.2}
+svg .arrow{stroke:var(--muted);stroke-width:1.6;fill:none}
+svg .loop{stroke:var(--orange);stroke-width:1.6;fill:none;stroke-dasharray:5 4}
+svg .ledger{fill:var(--bg);stroke:var(--green);stroke-width:2;stroke-dasharray:6 3}
+.steps{counter-reset:s;display:grid;gap:10px;margin-top:18px}
+.step{display:grid;grid-template-columns:38px 1fr;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.step::before{counter-increment:s;content:counter(s);background:var(--blue);color:#fff;font-weight:700;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:14px}
+.step h4{margin:0;font-size:15.5px}
+.step p{margin:2px 0 0;font-size:14.5px;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted);margin:10px 4px 0}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+
+/* ladder */
+.ladder{display:grid;gap:8px}
+.rung{display:grid;grid-template-columns:90px 1fr;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--panel)}
+.rung .lv{display:grid;place-items:center;color:#fff;font-weight:700;font-size:14px;padding:8px;text-align:center}
+.rung .tx{padding:10px 14px;font-size:14.5px}
+.rung .tx b{display:block}
+.rung .tx span{color:var(--muted)}
+
+/* constitution */
+.tabs{display:flex;gap:6px;margin:10px 0 18px}
+.tabs button{font:inherit;font-weight:600;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 16px;border-radius:10px}
+.tabs button[aria-selected="true"]{background:var(--navy);color:#fff;border-color:var(--navy)}
+.pane[hidden]{display:none}
+.part{margin-top:34px}
+.part > h3{display:flex;align-items:baseline;gap:10px;margin-top:0}
+.part > h3 small{color:var(--blue);font-weight:700;font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+.article{border-left:5px solid var(--navy)}
+.article.waivable{border-left-color:var(--green)}
+.article header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px}
+.article h4{font-size:19px;margin:0}
+.why{font-style:italic;color:var(--muted);font-size:14.5px;margin:6px 0 12px !important}
+.quote{font-size:16px;margin:0 0 6px !important;color:var(--ink) !important}
+.codebar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.codebar button{font:inherit;font-size:13px;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:6px 12px;border-radius:8px}
+pre.yaml{background:var(--code-bg);color:var(--code-ink);padding:18px;border-radius:12px;overflow:auto;max-height:80vh;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:0}
+footer{padding:30px 0 50px;color:var(--muted);font-size:13px;text-align:center}
+.note{background:var(--bg);border:1px dashed var(--line);border-radius:10px;padding:10px 14px;font-size:14px;color:var(--muted);margin:12px 0}
 </style>
+</head>
+<body>
 
-<div class="wrap">
-  <header class="col">
-    <h1>Resilience Room</h1>
-    <p class="lede">How the system turns live Bolzano data into a plan that a critic has checked against the city's rules and a human has signed off. Scenario: a heat wave on the day of a concert at Piazza Walther.</p>
-  </header>
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">NOItechpark Hackathon 2026 · Scenario A · Urban resilience</div>
+    <h1>Constitution of the Resilience Room</h1>
+    <p>City of Bolzano/Bozen · v2.0.0 (draft). An organisation of AI agents that decides under pressure, argues with itself and knows when to ask a human. The rules no agent can change are checked by code, not by a model's opinion.</p>
+    <div class="pills">
+      <span class="pill" style="background:var(--blue)">Multi-agent by design</span>
+      <span class="pill" style="background:var(--green)">Live open data</span>
+      <span class="pill" style="background:var(--orange)">Human in the loop</span>
+      <span class="pill" style="background:var(--pink)">Transparent decisions</span>
+    </div>
+  </div>
+</header>
 
-  <div class="legend" aria-label="Colour key">
-    <span style="color:var(--accent)"><i></i>Data staff, ledger, constitution</span>
-    <span style="color:var(--ink)"><i></i>Orchestrator, ministries, court</span>
-    <span style="color:var(--block)"><i></i>Block</span>
-    <span style="color:var(--pass)"><i></i>Pass</span>
-    <span style="color:var(--human)"><i></i>The human</span>
-    <span style="color:var(--heat)"><i></i>Live event and re-plan</span>
+<nav class="toc"><div class="wrap">
+  <a href="#workflow">1 · Workflow</a>
+  <a href="#ladder">2 · Break-point ladder</a>
+  <a href="#constitution">3 · The constitution</a>
+  <a href="#yaml">4 · Full YAML</a>
+</div></nav>
+
+<main class="wrap">
+
+<!-- ======================= WORKFLOW ======================= -->
+<section id="workflow">
+  <h2>1 · The workflow</h2>
+  <p class="lede">One run, from the operator's question to a plan that is either approved, sent back or escalated. The one who proposes never blocks. Only the Supreme Court can stop the plan.</p>
+
+  <div class="diagram">
+  <svg viewBox="0 0 800 800" role="img" aria-label="Workflow of the Resilience Room from operator question to approved plan">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker>
+      <marker id="ao" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--orange)"/></marker>
+    </defs>
+
+    <!-- operator -->
+    <rect class="box" x="290" y="10" width="220" height="42" rx="10"/>
+    <text x="400" y="35" text-anchor="middle" class="bold">Operator question</text>
+    <path class="arrow" d="M400 52V74" marker-end="url(#ah)"/>
+
+    <!-- intake -->
+    <rect class="box b-blue" x="250" y="76" width="300" height="52" rx="10"/>
+    <text x="400" y="98" text-anchor="middle" class="bold">Intake checklist</text>
+    <text x="400" y="116" text-anchor="middle" class="small">place · date · time · duration · attendance (fixed list, safe defaults)</text>
+    <path class="arrow" d="M400 128V150" marker-end="url(#ah)"/>
+
+    <!-- parliament -->
+    <rect class="box navy" x="250" y="152" width="300" height="52" rx="10"/>
+    <text x="400" y="174" text-anchor="middle" class="bold w">Parliament (orchestrator)</text>
+    <text x="400" y="192" text-anchor="middle" class="small" style="fill:#b8c7de">routes to ministries from the routing table, logs why</text>
+
+    <!-- arrows to ministers -->
+    <path class="arrow" d="M330 204V228H140V244" marker-end="url(#ah)"/>
+    <path class="arrow" d="M400 204V244" marker-end="url(#ah)"/>
+    <path class="arrow" d="M470 204V228H660V244" marker-end="url(#ah)"/>
+
+    <!-- ministers -->
+    <rect class="box b-blue" x="40" y="246" width="200" height="56" rx="10"/>
+    <text x="140" y="269" text-anchor="middle" class="bold">Minister of Mobility</text>
+    <text x="140" y="287" text-anchor="middle" class="small">finding · caveat · hold</text>
+    <rect class="box b-blue" x="300" y="246" width="200" height="56" rx="10"/>
+    <text x="400" y="269" text-anchor="middle" class="bold">Minister of Health</text>
+    <text x="400" y="287" text-anchor="middle" class="small">finding · caveat · hold</text>
+    <rect class="box b-blue" x="560" y="246" width="200" height="56" rx="10"/>
+    <text x="660" y="269" text-anchor="middle" class="bold">Minister of Operations</text>
+    <text x="660" y="287" text-anchor="middle" class="small">finding · caveat · hold</text>
+
+    <!-- secretaries -->
+    <rect class="box" x="40" y="332" width="200" height="40" rx="8"/>
+    <text x="140" y="349" text-anchor="middle">Secretaries (code)</text>
+    <text x="140" y="363" text-anchor="middle" class="small">roads · traffic · GTFS-RT</text>
+    <rect class="box" x="300" y="332" width="200" height="40" rx="8"/>
+    <text x="400" y="349" text-anchor="middle">Secretaries (code)</text>
+    <text x="400" y="363" text-anchor="middle" class="small">weather · ODH events · POIs</text>
+    <rect class="box" x="560" y="332" width="200" height="40" rx="8"/>
+    <text x="660" y="349" text-anchor="middle">Secretaries (code)</text>
+    <text x="660" y="363" text-anchor="middle" class="small">parking · OSM access · costs</text>
+    <path class="arrow" d="M140 332V304" marker-end="url(#ah)"/>
+    <path class="arrow" d="M400 332V304" marker-end="url(#ah)"/>
+    <path class="arrow" d="M660 332V304" marker-end="url(#ah)"/>
+
+    <!-- ledger -->
+    <rect class="ledger" x="40" y="396" width="720" height="44" rx="10"/>
+    <text x="400" y="415" text-anchor="middle" class="bold">Evidence ledger</text>
+    <text x="400" y="431" text-anchor="middle" class="small">every reading, rejection, hold and objection is written here and never deleted</text>
+    <path class="arrow" d="M140 372V396" marker-end="url(#ah)"/>
+    <path class="arrow" d="M400 372V396" marker-end="url(#ah)"/>
+    <path class="arrow" d="M660 372V396" marker-end="url(#ah)"/>
+
+    <!-- proposals to auditor -->
+    <path class="arrow" d="M400 440V466" marker-end="url(#ah)"/>
+    <text x="410" y="458" class="small">ministry proposals (written only)</text>
+
+    <!-- auditor -->
+    <rect class="box b-pink" x="230" y="468" width="340" height="60" rx="10"/>
+    <text x="400" y="491" text-anchor="middle" class="bold">Auditor-General (cabinet-level critic)</text>
+    <text x="400" y="509" text-anchor="middle" class="small">pre-flight in code · return (binding or advisory) · refer to court</text>
+    <path class="loop" d="M230 498H20V274H38" marker-end="url(#ao)"/>
+    <text x="28" y="388" class="small" transform="rotate(-90 28 388)" text-anchor="middle">Return: ministry revises (max 2)</text>
+    <path class="arrow" d="M400 528V554" marker-end="url(#ah)"/>
+
+    <!-- merge -->
+    <rect class="box navy" x="250" y="556" width="300" height="48" rx="10"/>
+    <text x="400" y="577" text-anchor="middle" class="bold w">Parliament merges cleared proposals</text>
+    <text x="400" y="594" text-anchor="middle" class="small" style="fill:#b8c7de">plan options · mediate conflicts · overrule soft with a reason</text>
+    <path class="arrow" d="M400 604V630" marker-end="url(#ah)"/>
+
+    <!-- court -->
+    <rect class="box b-red" x="230" y="632" width="340" height="60" rx="10"/>
+    <text x="400" y="655" text-anchor="middle" class="bold">Supreme Court (top-level critic)</text>
+    <text x="400" y="673" text-anchor="middle" class="small">Articles A1 to A5 applied by code · block · soft · reserved</text>
+    <path class="loop" d="M570 650H780V580H552" marker-end="url(#ao)"/>
+    <text x="680" y="640" class="small" text-anchor="middle">Block: back for revision</text>
+
+    <!-- outcomes -->
+    <path class="arrow" d="M300 692V716H150V734" marker-end="url(#ah)"/>
+    <path class="arrow" d="M400 692V734" marker-end="url(#ah)"/>
+    <path class="arrow" d="M500 692V716H650V734" marker-end="url(#ah)"/>
+    <rect class="box b-green" x="50" y="736" width="200" height="48" rx="10"/>
+    <text x="150" y="757" text-anchor="middle" class="bold">Approved plan</text>
+    <text x="150" y="773" text-anchor="middle" class="small">full debate log + file hash</text>
+    <rect class="box b-orange" x="300" y="736" width="200" height="48" rx="10"/>
+    <text x="400" y="757" text-anchor="middle" class="bold">Human on call</text>
+    <text x="400" y="773" text-anchor="middle" class="small">reserved · waivable · missing data</text>
+    <rect class="box" x="550" y="736" width="200" height="48" rx="10"/>
+    <text x="650" y="757" text-anchor="middle" class="bold">Deadlock</text>
+    <text x="650" y="773" text-anchor="middle" class="small">2 blocks in a row → escalate</text>
+  </svg>
+  </div>
+  <div class="legend">
+    <span style="--c:var(--navy)">Parliament</span>
+    <span style="--c:var(--blue)">Cabinet</span>
+    <span style="--c:var(--pink)">Auditor-General</span>
+    <span style="--c:var(--red)">Supreme Court</span>
+    <span style="--c:var(--green)">Ledger / approved</span>
+    <span style="--c:var(--orange)">Human and revision loops</span>
   </div>
 
-  <figure>
-    <div class="scroll">
-      <svg viewBox="0 0 1124 1222" role="img" aria-labelledby="dg-t dg-d">
-        <title id="dg-t">Resilience Room system diagram</title>
-        <desc id="dg-d">A question goes to the orchestrator, which picks the ministries needed. Each ministry head asks its staff (code) for live data and 7-day series, which land in the evidence ledger. Each head checks the quality of its facts, accepting or rejecting each with a reason, and proposes measures. The orchestrator merges the proposals into plan options. The critic checks each option against the constitution and the ledger and passes it, blocks it back, or sends it to the human. Event buttons send the orchestrator back to re-route. Everything is written to an event log shown on the operator screen.</desc>
-        <defs>
-          <marker id="m-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="h-ink"/></marker>
-          <marker id="m-blk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="h-blk"/></marker>
-          <marker id="m-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="h-ok"/></marker>
-          <marker id="m-hum" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="h-hum"/></marker>
-          <marker id="m-evt" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="h-evt"/></marker>
-          <marker id="m-law" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="h-law"/></marker>
-        </defs>
+  <h3>Step by step</h3>
+  <div class="steps">
+    <div class="step"><div><h4>Intake</h4><p>A fixed checklist, not the model's doubt, decides if a field is missing or ambiguous. One clarifying question at most. Unanswered fields fall back to the safe-side default and show as UNCONFIRMED.</p></div></div>
+    <div class="step"><div><h4>Routing</h4><p>Parliament picks the ministries from the routing table and logs why. It cannot configure or skip the critics.</p></div></div>
+    <div class="step"><div><h4>Data gathering</h4><p>Secretaries (plain code, no model) call the live open APIs: Open-Meteo, Open Data Hub, GTFS-RT, Overpass. Every result goes to the ledger with source and time.</p></div></div>
+    <div class="step"><div><h4>Ministers propose</h4><p>Each minister checks its own facts, may reject its own stale or offline evidence with a reason, and proposes measures that cite accepted evidence. A hold on a safety measure is logged and triggers an audit.</p></div></div>
+    <div class="step"><div><h4>Auditor-General pre-flight</h4><p>Mostly code: missing citations, nonexistent ids, rejected evidence cited, stale data, unsourced costs. Evidence defects are a binding return. Judgement matters are advisory. Suspicious rejections of hot readings are referred to the court.</p></div></div>
+    <div class="step"><div><h4>Parliament merges</h4><p>Cleared proposals become plan options. Conflicts get one mediation round. Soft objections may be overruled with a written reason that stays visible.</p></div></div>
+    <div class="step"><div><h4>Supreme Court verdict</h4><p>The court computes the heat level itself, ignores the auditor's clearance and applies Articles A1 to A5 in code. It returns block, soft or reserved, naming the article and the evidence.</p></div></div>
+    <div class="step"><div><h4>Human on call</h4><p>Escalation fires on a fixed list of triggers: over budget, waivable block, safety rejection, deadlock, missing evidence, quorum break. Approvals are bound to the hash of the exact plan.</p></div></div>
+    <div class="step"><div><h4>Re-plan on a new event</h4><p>A new event is written to the ledger as injected-event evidence and the run restarts from routing. The old plan, its objections and its verdict remain readable.</p></div></div>
+  </div>
+</section>
 
-        <!-- Question -->
-        <rect x="360" y="12" width="400" height="56" rx="28" class="box"/>
-        <text x="560" y="36" text-anchor="middle" class="t">Question or event</text>
-        <text x="560" y="55" text-anchor="middle" class="s">heat wave + concert, Piazza Walther, 16:00, 8,000 people</text>
-        <path d="M560 68V97" class="a" marker-end="url(#m-ink)"/>
+<!-- ======================= LADDER ======================= -->
+<section id="ladder">
+  <h2>2 · The break-point ladder</h2>
+  <p class="lede">Each level can stop something. Only level 4 can stop the plan, which gives several break points without deadlock.</p>
+  <div class="ladder">
+    <div class="rung"><div class="lv" style="background:var(--blue)">Level 1<br>Minister</div><div class="tx"><b>Hold</b><span>Withdraws its own measure as infeasible, with evidence. The measure stays in the ledger, marked. A safety-relevant hold triggers an audit.</span></div></div>
+    <div class="rung"><div class="lv" style="background:var(--pink)">Level 2<br>Auditor-General</div><div class="tx"><b>Return</b><span>Sends a proposal back before merge. Binding for evidence defects, advisory for judgement. Can refer disputes to the court.</span></div></div>
+    <div class="rung"><div class="lv" style="background:var(--navy)">Level 3<br>Parliament</div><div class="tx"><b>Mediate / quorum break</b><span>Forces one revision round, or stops the run and escalates if a required ministry has not reported.</span></div></div>
+    <div class="rung"><div class="lv" style="background:var(--red)">Level 4<br>Supreme Court</div><div class="tx"><b>Block the plan</b><span>Cannot be overruled except by the path named in each article's <code>overridable_by</code>.</span></div></div>
+    <div class="rung"><div class="lv" style="background:var(--green)">Level 5<br>Human</div><div class="tx"><b>Reserved and waivable powers</b><span>Duty officer: assumptions and spending up to the ceiling. Mayor: larger spending and waiving Article 4. Nobody can waive Articles 1, 2 or 3.</span></div></div>
+  </div>
 
-        <!-- Orchestrator step 1 -->
-        <rect x="390" y="100" width="340" height="72" rx="10" class="court"/>
-        <text x="408" y="125" class="t">Orchestrator, step 1: intake + route</text>
-        <text x="408" y="145">Picks which ministries are needed</text>
-        <text x="408" y="162" class="s">and logs why: "heat + traffic: Health, Mobility"</text>
+  <h3>Independence of the Auditor-General</h3>
+  <div class="grid">
+    <div class="card"><h4>Appointed by this file</h4><p>Parliament cannot skip, reorder, disable or configure it.</p></div>
+    <div class="card"><h4>Separate mind</h4><p>Own prompt and tools, ideally a different model from the ministries.</p></div>
+    <div class="card"><h4>No back channel</h4><p>Ministries cannot talk to it. It reads written proposals and the ledger only.</p></div>
+    <div class="card"><h4>No rubber stamp</h4><p>The court re-checks everything and gives the auditor's clearance no weight.</p></div>
+  </div>
+</section>
 
-        <path d="M730 136H797" class="a-hum" marker-end="url(#m-hum)"/>
-        <text x="764" y="128" text-anchor="middle" class="s">if needed</text>
-        <rect x="800" y="100" width="300" height="72" rx="10" class="hum"/>
-        <text x="818" y="124" class="t vio">Clarifying question, max 1</text>
-        <text x="818" y="143" class="s">only if a field the rules need is missing</text>
-        <text x="818" y="161" class="s">"How many people? Article 1 needs it."</text>
+<!-- ======================= CONSTITUTION ======================= -->
+<section id="constitution">
+  <h2>3 · The constitution</h2>
+  <p class="lede">Read-only at runtime. It changes only through a git commit, so the git history is the amendment record. Every verdict carries this file's hash.</p>
 
-        <path d="M470 172C470 198 190 190 190 217" class="a" marker-end="url(#m-ink)"/>
-        <path d="M560 172V217" class="a" marker-end="url(#m-ink)"/>
-        <path d="M650 172C650 198 930 190 930 217" class="a" marker-end="url(#m-ink)"/>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-pane="readable">Readable</button>
+    <button role="tab" aria-selected="false" data-pane="yamlpane">Full YAML</button>
+  </div>
 
-        <!-- Heads, step 1 -->
-        <rect x="20"  y="220" width="340" height="56" rx="10" class="agent"/>
-        <text x="38" y="244" class="t">Head of Mobility</text><text x="38" y="264" class="s">asks its staff for the data it needs</text>
-        <rect x="390" y="220" width="340" height="56" rx="10" class="agent"/>
-        <text x="408" y="244" class="t">Head of Health</text><text x="408" y="264" class="s">asks its staff for the data it needs</text>
-        <rect x="760" y="220" width="340" height="56" rx="10" class="agent"/>
-        <text x="778" y="244" class="t">Head of Operations</text><text x="778" y="264" class="s">asks its staff for the data it needs</text>
-        <path d="M190 276V297" class="a" marker-end="url(#m-ink)"/><path d="M560 276V297" class="a" marker-end="url(#m-ink)"/><path d="M930 276V297" class="a" marker-end="url(#m-ink)"/>
+  <div id="readable" class="pane">
 
-        <!-- Staff (code) -->
-        <rect x="20"  y="300" width="340" height="72" rx="10" class="src"/>
-        <text x="38" y="322" class="cap">Staff: code, no AI</text>
-        <text x="38" y="342" class="t">ODH traffic, ODH parking, GTFS-RT</text>
-        <text x="38" y="361" class="s">live reading + 7-day series</text>
-        <rect x="390" y="300" width="340" height="72" rx="10" class="src"/>
-        <text x="408" y="322" class="cap">Staff: code, no AI</text>
-        <text x="408" y="342" class="t">Open-Meteo, OSM hospitals, water</text>
-        <text x="408" y="361" class="s">hourly forecast + nearby places</text>
-        <rect x="760" y="300" width="340" height="72" rx="10" class="src"/>
-        <text x="778" y="322" class="cap">Staff: code, no AI</text>
-        <text x="778" y="342" class="t">ODH events, budget, crowd size</text>
-        <text x="778" y="361" class="s">event list + scenario sheet (mock)</text>
-        <path d="M190 372V407" class="a-law" marker-end="url(#m-law)"/><path d="M560 372V407" class="a-law" marker-end="url(#m-law)"/><path d="M930 372V407" class="a-law" marker-end="url(#m-law)"/>
-
-        <!-- Evidence ledger -->
-        <rect x="20" y="410" width="1080" height="64" rx="10" class="ledger"/>
-        <text x="38" y="437" class="t">Evidence ledger</text>
-        <text x="38" y="457" class="s">id, URL, time, accepted or rejected</text>
-        <rect x="392" y="426" width="200" height="32" rx="6" class="chip"/><text x="404" y="447" class="mono"><tspan class="tea">E1</tspan> Open-Meteo, feels 35 °C</text>
-        <rect x="602" y="426" width="186" height="32" rx="6" class="chip"/><text x="614" y="447" class="mono"><tspan class="tea">E4</tspan> OSM, library with AC</text>
-        <rect x="798" y="426" width="290" height="32" rx="6" class="blk"/><text x="810" y="447" class="mono"><tspan class="red">E5</tspan> traffic 0 cars <tspan class="red">REJECTED</tspan>, avg 412</text>
-        <path d="M190 474V517" class="a" marker-end="url(#m-ink)"/><path d="M560 474V517" class="a" marker-end="url(#m-ink)"/><path d="M930 474V517" class="a" marker-end="url(#m-ink)"/>
-
-        <!-- Heads, step 2 -->
-        <rect x="20"  y="520" width="340" height="92" rx="10" class="agent"/>
-        <text x="38" y="544" class="t">Head of Mobility, step 2</text>
-        <text x="38" y="565">Checks each fact: accept or reject, with reason</text>
-        <text x="38" y="582" class="s">stale, sensor offline, off its 7-day pattern</text>
-        <text x="38" y="599" class="s">Proposes measures citing accepted facts</text>
-        <rect x="390" y="520" width="340" height="92" rx="10" class="agent"/>
-        <text x="408" y="544" class="t">Head of Health, step 2</text>
-        <text x="408" y="565">Checks each fact: accept or reject, with reason</text>
-        <text x="408" y="582" class="s">rejected facts stay visible in the ledger</text>
-        <text x="408" y="599" class="s">Proposes measures citing accepted facts</text>
-        <rect x="760" y="520" width="340" height="92" rx="10" class="agent"/>
-        <text x="778" y="544" class="t">Head of Operations, step 2</text>
-        <text x="778" y="565">Checks each fact: accept or reject, with reason</text>
-        <text x="778" y="582" class="s">cannot block another ministry's plan</text>
-        <text x="778" y="599" class="s">Proposes measures citing accepted facts</text>
-
-        <path d="M190 612C190 640 470 630 470 657" class="a" marker-end="url(#m-ink)"/>
-        <path d="M560 612V657" class="a" marker-end="url(#m-ink)"/>
-        <path d="M930 612C930 640 650 630 650 657" class="a" marker-end="url(#m-ink)"/>
-        <text x="362" y="654" text-anchor="end" class="s">proposals, every claim cites an id</text>
-
-        <!-- Orchestrator step 2 -->
-        <rect x="390" y="660" width="340" height="64" rx="10" class="court"/>
-        <text x="408" y="685" class="t">Orchestrator, step 2: merge</text>
-        <text x="408" y="706" class="s">Plan options P1, P2 with costs and trade-offs</text>
-        <path d="M560 724V757" class="a" marker-end="url(#m-ink)"/>
-
-        <!-- Constitution and court -->
-        <rect x="20" y="768" width="300" height="76" rx="10" class="law"/>
-        <text x="38" y="794" class="t">constitution.yaml</text>
-        <text x="38" y="814" class="s">5 articles, each checked by code</text>
-        <text x="38" y="831" class="s">changes only by a git commit</text>
-        <path d="M320 806H387" class="a-law" marker-end="url(#m-law)"/>
-        <text x="354" y="798" text-anchor="middle" class="s">A1–A5</text>
-
-        <rect x="390" y="760" width="340" height="92" rx="10" class="court"/>
-        <text x="408" y="786" class="t">Critic, the court</text>
-        <text x="408" y="807">The only body that can block on a rule</text>
-        <text x="408" y="825" class="s">Sees only plan, ledger, constitution</text>
-        <text x="408" y="842" class="s">Rules, never negotiates</text>
-
-        <path d="M1100 442H1114V806H733" class="a-law" marker-end="url(#m-law)"/>
-        <text x="925" y="798" text-anchor="middle" class="s">facts from the ledger, never agent chat</text>
-
-        <!-- Verdicts -->
-        <path d="M390 836C330 836 170 860 170 901" class="a-blk" marker-end="url(#m-blk)"/>
-        <path d="M560 852V901" class="a-ok" marker-end="url(#m-ok)"/>
-        <path d="M730 836C790 836 950 860 950 901" class="a-hum" marker-end="url(#m-hum)"/>
-
-        <rect x="20" y="904" width="300" height="64" rx="10" class="blk"/>
-        <text x="38" y="928" class="t red">Block</text>
-        <text x="38" y="947" class="s">names the broken article and the fact</text>
-        <text x="38" y="962" class="mono">A2: no source, no claim</text>
-
-        <rect x="410" y="904" width="300" height="64" rx="10" class="ok"/>
-        <text x="428" y="928" class="t grn">Pass</text>
-        <text x="428" y="949" class="s">every article satisfied, within budget</text>
-
-        <rect x="800" y="904" width="300" height="64" rx="10" class="hum"/>
-        <text x="818" y="928" class="t vio">Needs the human</text>
-        <text x="818" y="947" class="s">over budget (A5 is reserved), or</text>
-        <text x="818" y="962" class="s">safety can only be met over budget</text>
-
-        <path d="M20 936H8V692H387" class="a-blk" marker-end="url(#m-blk)"/>
-        <text x="28" y="684" class="s">revise and resubmit, max 2, then ask the human</text>
-
-        <!-- Human, final plan, events -->
-        <path d="M560 968V1017" class="a-ok" marker-end="url(#m-ok)"/>
-        <path d="M950 968V1017" class="a-hum" marker-end="url(#m-hum)"/>
-
-        <rect x="800" y="1020" width="300" height="80" rx="10" class="hum"/>
-        <text x="818" y="1044" class="t vio">Human, the mayor</text>
-        <text x="818" y="1063">Answers one question</text>
-        <text x="818" y="1079" class="s">Approves overspend, may waive A4</text>
-        <text x="818" y="1094" class="s">Can never waive A1, A2 or A3</text>
-        <path d="M800 1060H733" class="a-hum" marker-end="url(#m-hum)"/>
-        <text x="766" y="1052" text-anchor="middle" class="s">decides</text>
-
-        <rect x="390" y="1020" width="340" height="80" rx="10" class="ok"/>
-        <text x="408" y="1044" class="t">Final plan</text>
-        <text x="408" y="1063">Every line has a Why?</text>
-        <text x="408" y="1079" class="s">ministry, evidence id, URL, time</text>
-        <text x="408" y="1094" class="s">old plan and objections stay visible</text>
-
-        <rect x="20" y="1020" width="300" height="80" rx="10" class="evt"/>
-        <text x="38" y="1044" class="t org">Event buttons</text>
-        <text x="38" y="1063">bridge closed, bus line down, +4 °C</text>
-        <text x="38" y="1079" class="s">orchestrator re-routes: only the</text>
-        <text x="38" y="1094" class="s">affected ministries run again</text>
-        <path d="M320 1034H375V136H387" class="a-evt" marker-end="url(#m-evt)"/>
-
-        <!-- Event log and screen -->
-        <text x="20" y="1132" class="cap">Everything above is written to the log as it happens and streamed to the screen</text>
-        <rect x="20" y="1144" width="680" height="60" rx="10" class="log"/>
-        <text x="38" y="1169" class="t">Event log, append-only</text>
-        <text x="38" y="1189" class="s">every routing, fetch, rejection, proposal, verdict and decision; replayable offline</text>
-        <path d="M700 1174H757" class="a" marker-end="url(#m-ink)"/>
-        <rect x="760" y="1144" width="340" height="60" rx="10" class="box"/>
-        <text x="778" y="1169" class="t">Operator screen</text>
-        <text x="778" y="1189" class="s">timeline, red blocks, Why?, question box</text>
-      </svg>
-    </div>
-    <figcaption>About 5 model calls per run: 3 heads, 1 merge, 1 critic. Routing and staff are code. On a phone, scroll the diagram sideways.</figcaption>
-  </figure>
-
-  <section>
-    <h2>Why a constitution</h2>
-    <p class="col">The agents are language models. They can invent facts, and they can quietly trade safety for cost. The constitution is the short list of city rules that no agent can change, checked by code instead of by another model's opinion.</p>
-    <div class="why">
-      <div><h3>A veto you can trust</h3><p>A block is the same every time and names the article it broke. A small local model cannot talk its way past it.</p></div>
-      <div><h3>The human is asked at the right moment</h3><p>The system stops only when the rules say a person must decide, never on a vague confidence score.</p></div>
-      <div><h3>Every decision can be traced</h3><p>Each verdict records which version of the rules it used, so a decision can be replayed and defended later.</p></div>
-      <div><h3>A story judges remember</h3><p>Agents propose, the court judges, the mayor decides. Even the mayor cannot approve an unsourced claim.</p></div>
-    </div>
-  </section>
-
-  <section>
-    <h2>One run, step by step</h2>
-    <ol class="steps">
-      <li><div><b>Intake.</b> The orchestrator fills a fixed checklist: place, start time, crowd size. If a field the rules need is missing or ambiguous, it asks one clarifying question. With no answer it uses a safe default, marked unconfirmed.</div></li>
-      <li><div><b>Route.</b> A fixed rule table picks the ministries it needs. The reason is shown on screen.</div></li>
-      <li><div><b>Gather.</b> Each ministry head asks its staff for data. Staff are code, not AI: they fetch the live reading and the last 7 days, and every result goes into the ledger with an id like <span class="id">E1</span>, the URL and the time.</div></li>
-      <li><div><b>Check the facts.</b> Each head accepts or rejects its own facts with a reason: stale, sensor offline, or off its 7-day pattern. Rejected facts stay visible in the ledger, so nothing disappears.</div></li>
-      <li><div><b>Propose.</b> Each head proposes measures, citing only facts it accepted.</div></li>
-      <li><div><b>Merge.</b> The orchestrator turns the proposals into one or two plan options and writes down the trade-offs.</div></li>
-      <li><div><b>Judge.</b> The critic checks each option against the five articles: pass, block or needs the human. It rules; it does not negotiate.</div></li>
-      <li><div><b>Revise or escalate.</b> A block goes back to the orchestrator. Two blocks in a row, a budget overrun or a clash between articles goes to the mayor as one question.</div></li>
-      <li><div><b>Re-plan.</b> When an event button is pressed, the orchestrator re-routes and only the affected ministries run again. The screen shows what changed.</div></li>
-    </ol>
-  </section>
-
-  <section>
-    <h2>The five articles</h2>
-    <p class="col muted">Articles 1 to 3 are entrenched: nobody can waive them, not even the mayor.</p>
-    <div class="articles">
-      <div class="art">
-        <div class="num">A1</div>
-        <div><h3>Public safety</h3><p>At 32 °C feels-like or more: cooling, water or shade on site, a heat warning, and a medical post if 5,000 or more people attend. At 39 °C or more, also move, shrink or cancel the event. Thresholds follow the NOAA heat-index classes.</p></div>
-        <div class="who"><span class="pill block">Block</span><br><span class="lock">Nobody can waive</span></div>
-      </div>
-      <div class="art">
-        <div class="num">A2</div>
-        <div><h3>Transparency</h3><p>Every claim and every measure cites a ledger id that really exists. No source, no claim. Stale data is a soft objection the coordinator must answer in writing.</p></div>
-        <div class="who"><span class="pill block">Block</span><span class="pill soft">Soft if stale</span><br><span class="lock">Nobody can waive</span></div>
-      </div>
-      <div class="art">
-        <div class="num">A3</div>
-        <div><h3>Equality and accessibility</h3><p>Heat measures within 500 m of the site (10 minutes at an elderly walking pace of 0.8 m/s) or with accessible transport, and never wheelchair-blocked. Every public message in Italian and German, because Bolzano is officially bilingual.</p></div>
-        <div class="who"><span class="pill block">Block</span><span class="pill soft">Soft if access unknown</span><br><span class="lock">Nobody can waive</span></div>
-      </div>
-      <div class="art">
-        <div class="num">A4</div>
-        <div><h3>Environment</h3><p>No extra car traffic into the centre unless the plan also adds a bus, shuttle or bike option.</p></div>
-        <div class="who"><span class="pill block">Block</span><br>The mayor, with a written reason</div>
-      </div>
-      <div class="art">
-        <div class="num">A5</div>
-        <div><h3>Budget</h3><p>Spending above €40,000 for the day is a reserved power. It is not forbidden, but only the mayor can say yes.</p></div>
-        <div class="who"><span class="pill reserved">Reserved</span><br>The mayor</div>
+    <div class="part">
+      <h3><small>Part I</small> The bodies and their powers</h3>
+      <div class="grid">
+        <div class="card"><h4>Parliament (orchestrator)</h4><p>Code state machine plus one model call to merge proposals.</p>
+          <ul><li>Picks ministries, logs why</li><li>Merges cleared proposals</li><li>Mediates one revision round</li><li>Overrules soft objections with a reason</li><li>Quorum break if a ministry is silent</li></ul>
+          <p style="margin-top:8px"><b>Cannot:</b> skip the auditor or court, overrule a block or binding return, approve overspend, waive an article, configure the critics.</p></div>
+        <div class="card"><h4>Cabinet ministers</h4><p>Mobility, Health, Operations. One model call each per run.</p>
+          <ul><li><b>Finding:</b> binding fact in own domain</li><li><b>Caveat:</b> non-binding objection</li><li><b>Hold:</b> withdraw own measure</li><li><b>Reject evidence:</b> own evidence only</li></ul>
+          <p style="margin-top:8px"><b>Cannot:</b> block others or the plan, hide anything, cite rejected evidence, talk to the auditor or court.</p></div>
+        <div class="card"><h4>Secretaries</h4><p>Code, no model. They fetch live readings and 7-day series and write every result to the ledger. They make no judgements.</p></div>
+        <div class="card"><h4>Auditor-General</h4><p>Cabinet-level critic, appointed by the constitution. Mostly code, at most one model call per proposal.</p>
+          <ul><li>Return: binding for evidence, advisory for judgement</li><li>Refer disputes to the court</li></ul>
+          <p style="margin-top:8px"><b>Cannot:</b> block the plan, edit proposals, negotiate, approve.</p></div>
+        <div class="card"><h4>Supreme Court</h4><p>Code (<code>constitution.py</code>) plus an optional model call for explanation text only.</p>
+          <ul><li>Verdict: block, soft or reserved</li><li>Judicial review of any ministry ruling or auditor action</li></ul>
+          <p style="margin-top:8px"><b>Cannot:</b> write the plan, talk to ministries, negotiate a block away.</p></div>
+        <div class="card"><h4>Human</h4>
+          <ul><li><b>Duty officer:</b> answers escalations, supplies UNCONFIRMED assumptions, approves spending up to 10,000 € above the base limit</li><li><b>Mayor:</b> larger spending, waives Article 4, raises the limit</li></ul>
+          <p style="margin-top:8px">Every approval is bound to the plan hash, logged with role, time and reason. Cannot waive Articles 1, 2 or 3.</p></div>
       </div>
     </div>
-  </section>
 
-  <section>
-    <h2>Who can do what</h2>
-    <div class="powers">
-      <div class="power court"><h3>Orchestrator</h3>
-        <ul class="yes"><li>Ask one clarifying question, if a required field is missing</li><li>Pick the ministries (rule table)</li><li>Merge proposals into plan options</li><li>Overrule a soft objection, with a reason</li></ul>
-        <ul class="no"><li>Skip the critic</li><li>Overrule a block or approve overspend</li></ul></div>
-      <div class="power"><h3>Ministry heads</h3>
-        <ul class="yes"><li>Direct their own staff</li><li>Accept or reject their own facts, with a reason</li><li>Propose measures citing accepted facts</li></ul>
-        <ul class="no"><li>Hide a rejected fact</li><li>Block another ministry or the plan</li></ul></div>
-      <div class="power"><h3>Staff</h3>
-        <ul class="yes"><li>Fetch live data and 7-day series</li><li>Write every result to the ledger</li></ul>
-        <ul class="no"><li>Make judgements (they are code)</li></ul></div>
-      <div class="power court"><h3>Critic, the court</h3>
-        <ul class="yes"><li>Sees only plan, ledger and rules</li><li>Block, citing the article and the fact</li></ul>
-        <ul class="no"><li>Write or change the plan</li><li>Negotiate a block away</li></ul></div>
-      <div class="power mayor"><h3>Human, the mayor</h3>
-        <ul class="yes"><li>Answer the one question</li><li>Approve overspend, waive A4</li></ul>
-        <ul class="no"><li>Waive A1, A2 or A3</li></ul></div>
+    <div class="part">
+      <h3><small>Part III</small> Evidence law</h3>
+      <div class="grid">
+        <div class="card"><h4>Heat level is computed by code</h4><p>The court takes the maximum apparent temperature over the event window across all accepted readings and forecasts. The plan's own pointer is ignored for the check.</p></div>
+        <div class="card"><h4>Rejection reasons</h4>
+          <ul><li><code>stale</code>: takes effect, logged</li><li><code>sensor_offline</code>: takes effect, needs a status record</li><li><code>off_pattern</code>: does not take effect until audited</li></ul></div>
+        <div class="card"><h4>Safety rejection</h4><p>A rejection that would lower the heat level must be reviewed by the auditor. Without a second independent source it goes to the court. Until cleared, the reading still counts.</p></div>
+        <div class="card"><h4>Missing heat reading</h4><p>Treated as DANGER, flagged UNCONFIRMED, and the missing-evidence escalation fires.</p></div>
+        <div class="card"><h4>Costs</h4><p>A measure's cost must cite a catalogue entry. Unknown cost counts at the pessimistic estimate, or 5,000 € if none exists.</p></div>
+        <div class="card"><h4>No citing rejected evidence</h4><p>Enforced both in the auditor's pre-flight and as Article 2 rule <code>no_rejected_citations</code>.</p></div>
+      </div>
     </div>
-  </section>
 
-  <section>
-    <h2>When the human is asked</h2>
-    <div class="triggers">
-      <div class="trig"><h3>Reserved power</h3><div>The preferred plan is over budget, and a legal plan within budget also exists.<div class="q">"Move the concert to 20:00 for €47,500, or keep 16:00 with cooling stations for €18,500?"</div></div></div>
-      <div class="trig"><h3>Article clash</h3><div>Safety (A1) can only be met by spending over budget (A5). There is no legal cheap option.<div class="q">"Approve the overspend, or cancel the event?"</div></div></div>
-      <div class="trig"><h3>Deadlock</h3><div>The critic blocks two plans in a row.<div class="q">"The agents cannot produce a legal plan. How do we proceed?"</div></div></div>
-      <div class="trig"><h3>Missing evidence</h3><div>A rule needs data that is not in the ledger, for example no heat reading.<div class="q">"Critical data is missing. Proceed on assumptions, or wait?"</div></div></div>
+    <div class="part">
+      <h3><small>Part IV</small> Audit rules (auditor-general, before merge)</h3>
+      <div class="tablewrap"><table>
+        <tr><th>Rule</th><th>Kind</th><th>Check</th><th>Effect</th></tr>
+        <tr><td><code>au_uncited</code></td><td>evidence</td><td>every claim has a citation</td><td><span class="tag t-bind">binding return</span></td></tr>
+        <tr><td><code>au_missing_id</code></td><td>evidence</td><td>cited ids exist</td><td><span class="tag t-bind">binding return</span></td></tr>
+        <tr><td><code>au_rejected_cited</code></td><td>evidence</td><td>no rejected citations</td><td><span class="tag t-bind">binding return</span></td></tr>
+        <tr><td><code>au_stale</code></td><td>evidence</td><td>evidence within max age</td><td><span class="tag t-bind">binding return</span></td></tr>
+        <tr><td><code>au_cost_source</code></td><td>evidence</td><td>cost cites the catalogue</td><td><span class="tag t-bind">binding return</span></td></tr>
+        <tr><td><code>au_support</code></td><td>judgement</td><td>cited value supports the claim</td><td><span class="tag t-adv">advisory return</span></td></tr>
+        <tr><td><code>au_rejection_audit</code></td><td>evidence</td><td>safety rejection review</td><td><span class="tag t-res">refer to court</span></td></tr>
+        <tr><td><code>au_hold_audit</code></td><td>judgement</td><td>safety hold review</td><td><span class="tag t-res">refer to court</span></td></tr>
+      </table></div>
+      <p class="lede">A proposal may be returned at most 2 times. A third failure triggers a quorum break for that ministry.</p>
     </div>
-  </section>
 
-  <section>
-    <h2>The two-minute demo, and the test behind each moment</h2>
-    <ol class="demo">
-      <li><div><b>Heat wave plus concert.</b> The orchestrator routes to Health and Mobility. Staff pull live data; the Mobility head rejects a broken traffic sensor, and the rejection stays on screen.</div></li>
-      <li><div><b>The critic blocks.</b> Health says "hospitals have capacity" with no source. Red on screen, citing A2.<span class="test">test_unsourced_claim_is_blocked</span></div></li>
-      <li><div><b>The mayor is asked one question.</b> 20:00 is safer but over budget; 16:00 with cooling is legal and cheaper.<span class="test">test_safety_vs_budget_asks_the_mayor</span></div></li>
-      <li><div><b>A judge presses +4 °C.</b> 35 °C becomes 39 °C. Cooling alone is now illegal under A1, so the question changes to "approve the overspend, or cancel".<span class="test">test_plus_four_degrees_makes_cheap_plan_illegal</span></div></li>
-      <li><div><b>Why?</b> Click any line of the final plan to see the agent, the evidence id, the URL and the time.</div></li>
-    </ol>
-  </section>
-
-  <section>
-    <h2>Who builds what</h2>
-    <div class="team">
-      <div><h3>Jayesh and Claude</h3><p>Orchestrator (routing, merge, escalation, re-plan) and the ministry heads' prompts. <code>backend/orchestrator.py</code>, <code>backend/ministries/</code></p></div>
-      <div><h3>Atul</h3><p>Staff: one module per source, live reading plus 7-day series, snapshot fallback. <code>backend/tools/</code></p></div>
-      <div><h3>Hamed</h3><p>Critic: wraps the constitution checks and adds the model's soft objections. <code>backend/critic.py</code></p></div>
-      <div><h3>Joweria</h3><p>Operator screen: timeline, red blocks, Why?, question box, event buttons. <code>frontend/</code></p></div>
+    <div class="part">
+      <h3><small>Part V</small> Measure vocabulary</h3>
+      <p class="lede">Plans may only use these types. The tags drive the checks.</p>
+      <div class="chips">
+        <span class="chip"><b>cooling_station</b> <i>heat_mitigation, onsite_cooling, located</i></span>
+        <span class="chip"><b>water_point</b> <i>heat_mitigation, onsite_cooling, located</i></span>
+        <span class="chip"><b>shade_area</b> <i>heat_mitigation, onsite_cooling, located</i></span>
+        <span class="chip"><b>medical_post</b> <i>medical, located</i></span>
+        <span class="chip"><b>heat_warning</b> <i>heat_mitigation, communication</i></span>
+        <span class="chip"><b>public_notice</b> <i>communication</i></span>
+        <span class="chip"><b>schedule_shift</b> <i>strong_heat_mitigation</i></span>
+        <span class="chip"><b>capacity_limit</b> <i>strong_heat_mitigation</i></span>
+        <span class="chip"><b>cancel_event</b> <i>strong_heat_mitigation, cancels_event</i></span>
+        <span class="chip"><b>extra_bus</b> <i>transit</i></span>
+        <span class="chip"><b>shuttle</b> <i>transit</i></span>
+        <span class="chip"><b>bike_service</b> <i>transit</i></span>
+        <span class="chip"><b>accessible_transport</b> <i>transit, accessible_transport, serves[]</i></span>
+        <span class="chip"><b>road_closure</b> <i>road_closure</i></span>
+        <span class="chip"><b>staff_deployment</b> <i>staffing</i></span>
+        <span class="chip"><b>open_parking_centre</b> <i>car_into_centre</i></span>
+        <span class="chip"><b>car_reroute_centre</b> <i>car_into_centre</i></span>
+      </div>
     </div>
-    <div class="status" aria-label="Milestones">
-      <span>1. Skeleton end to end with fake data</span><span>2. Real data, 7-day series, fact check</span>
-      <span>3. Escalation, clarifying question, re-plan</span><span>4. Operator screen polish, replay mode, demo</span>
-    </div>
-  </section>
-</div>
 
+    <div class="part">
+      <h3><small>Part VI</small> Intake</h3>
+      <p class="lede">A fixed checklist. Defaults always err on the safe side. An operator may lower the budget limit freely, but raising it is a mayor power, never an intake answer.</p>
+      <div class="tablewrap"><table>
+        <tr><th>Field</th><th>Required</th><th>Default</th><th>Question / rule</th></tr>
+        <tr><td><code>place</code></td><td>yes</td><td>none</td><td>Which square or venue exactly? Ambiguous if the name matches several places or none.</td></tr>
+        <tr><td><code>date</code></td><td>yes</td><td>none</td><td>Which date?</td></tr>
+        <tr><td><code>start_time</code></td><td>yes</td><td>none</td><td>What time does it start? Part of day only counts as ambiguous.</td></tr>
+        <tr><td><code>duration_h</code></td><td>yes</td><td>6</td><td>How long does it last? Default assumes long exposure.</td></tr>
+        <tr><td><code>attendance</code></td><td>yes</td><td>10,000</td><td>How many people? If it differs from the ODH record by more than 20%, the higher figure wins and the gap is flagged.</td></tr>
+        <tr><td><code>event_type</code></td><td>no</td><td>public outdoor event</td><td>Decides routing.</td></tr>
+        <tr><td><code>budget_limit_eur</code></td><td>no</td><td>40,000</td><td>May only be lowered at intake.</td></tr>
+      </table></div>
+    </div>
+
+    <div class="part">
+      <h3><small>Part VII</small> The articles</h3>
+      <p class="lede">Applied by the Supreme Court, in code. A1 to A3 are entrenched.</p>
+
+      <div class="card article">
+        <header><h4>A1 · Public safety</h4><span class="tag t-ent">entrenched</span><span class="tag t-block">block</span></header>
+        <p class="quote">No plan may expose people to a dangerous heat level without mitigation. The hotter it is, and the larger the crowd, the stronger the mitigation must be.</p>
+        <p class="why">The first duty of a crisis room is that nobody gets hurt.</p>
+        <p><b>Heat levels</b> (NOAA heat-index classes in °C, applied to Open-Meteo apparent temperature as a documented approximation): normal below 32, high from 32, danger from 39.</p>
+        <div class="tablewrap"><table>
+          <tr><th>Rule</th><th>When</th><th>Requires</th></tr>
+          <tr><td><code>needs_heat_reading</code></td><td>always</td><td>A sourced reading or forecast covers the event window. Missing means danger assumed.</td></tr>
+          <tr><td><code>high_heat_mitigation</code></td><td>high or danger, no cancel_event</td><td>At least ceil(attendance / 2,500 high or 1,500 danger) on-site cooling measures, plus a heat warning.</td></tr>
+          <tr><td><code>medical_cover</code></td><td>high or danger, attendance ≥ 5,000, no cancel_event</td><td>At least ceil(attendance / 10,000 high or 5,000 danger) medical posts.</td></tr>
+          <tr><td><code>danger_strong_mitigation</code></td><td>danger</td><td>cancel_event, or a schedule_shift whose new window is verifiably below danger, or a capacity_limit at or below 50% of attendance.</td></tr>
+          <tr><td><code>emergency_routes</code></td><td>always</td><td>No road closure blocks the only route to a medical post or hospital.</td></tr>
+        </table></div>
+      </div>
+
+      <div class="card article">
+        <header><h4>A2 · Transparency</h4><span class="tag t-ent">entrenched</span><span class="tag t-block">block</span></header>
+        <p class="quote">Every claim and every measure cites evidence from the ledger. No source, no claim.</p>
+        <p class="why">A recommendation nobody can trace is one nobody can defend. This also stops invention.</p>
+        <div class="tablewrap"><table>
+          <tr><th>Rule</th><th>Severity</th><th>Requires</th></tr>
+          <tr><td><code>must_cite</code></td><td><span class="tag t-block">block</span></td><td>Every claim and measure has at least one ledger id.</td></tr>
+          <tr><td><code>citation_exists</code></td><td><span class="tag t-block">block</span></td><td>Every cited id exists in the ledger.</td></tr>
+          <tr><td><code>no_rejected_citations</code></td><td><span class="tag t-block">block</span></td><td>No citation of evidence the ministry itself rejected.</td></tr>
+          <tr><td><code>fresh_heat_evidence</code></td><td><span class="tag t-block">block</span></td><td>Heat evidence is within its max age.</td></tr>
+          <tr><td><code>fresh_evidence</code></td><td><span class="tag t-soft">soft</span></td><td>Other cited evidence is within max age: open-meteo 180 min, odh-mobility 30, gtfs-rt 15, overpass 10,080, default 1,440. Scenario, operator and injected-event sources are exempt.</td></tr>
+        </table></div>
+      </div>
+
+      <div class="card article">
+        <header><h4>A3 · Equality and accessibility</h4><span class="tag t-ent">entrenched</span><span class="tag t-block">block</span></header>
+        <p class="quote">Every measure must stay reachable for elderly and disabled people, and every public message must reach both language groups of the city.</p>
+        <p class="why">Heat kills the elderly first, and Bolzano is officially bilingual.</p>
+        <div class="tablewrap"><table>
+          <tr><th>Rule</th><th>Severity</th><th>Requires</th></tr>
+          <tr><td><code>walking_distance</code></td><td><span class="tag t-block">block</span></td><td>Each located heat or medical measure is within 500 m (about 10 min at 0.8 m/s) of the site, or is listed in the <code>serves</code> field of an accessible_transport measure.</td></tr>
+          <tr><td><code>step_free</code></td><td><span class="tag t-block">block</span></td><td>No located measure has wheelchair = "no".</td></tr>
+          <tr><td><code>step_free_unknown</code></td><td><span class="tag t-soft">soft</span></td><td>Wheelchair access is stated for every located measure.</td></tr>
+          <tr><td><code>bilingual</code></td><td><span class="tag t-block">block</span></td><td>Every communication measure has non-empty Italian and German text. A language label alone does not count.</td></tr>
+        </table></div>
+      </div>
+
+      <div class="card article waivable">
+        <header><h4>A4 · Environment</h4><span class="tag t-wai">waivable by mayor</span><span class="tag t-block">block</span></header>
+        <p class="quote">No plan may add car traffic into the centre without a public-transport alternative.</p>
+        <p class="why">More cars in a heat wave means more heat, more emissions and blocked emergency routes.</p>
+        <p><code>transit_alternative</code>: if the plan has a car_into_centre measure, it needs at least one transit measure. A waiver needs a written reason that stays on record.</p>
+      </div>
+
+      <div class="card article waivable">
+        <header><h4>A5 · Budget</h4><span class="tag t-wai">human approval</span><span class="tag t-res">reserved</span></header>
+        <p class="quote">Spending above the event-day limit is a reserved power. Only a human can approve it.</p>
+        <p class="why">Agents must not spend public money on their own authority.</p>
+        <p><code>cost_stated</code> (soft): unstated costs are counted at the pessimistic catalogue estimate. <code>within_budget</code> (reserved): total cost must be at most 40,000 €, or covered by a human approval bound to this plan hash. A scenario may only lower the limit.</p>
+      </div>
+    </div>
+
+    <div class="part">
+      <h3><small>Part VIII</small> Escalation</h3>
+      <p class="lede">Deterministic triggers, never a score.</p>
+      <div class="tablewrap"><table>
+        <tr><th>Id</th><th>Fires when</th><th>Asks</th><th>To</th></tr>
+        <tr><td><code>reserved_power</code></td><td>Best legal plan is over budget and a legal in-budget plan also exists.</td><td>Safer option over budget, or the in-budget option?</td><td>duty officer or mayor, by amount</td></tr>
+        <tr><td><code>article_clash</code></td><td>A1 can only be met by overspending and the operator marked the event non-cancellable.</td><td>Approve the overspend, or confirm cancellation?</td><td>mayor</td></tr>
+        <tr><td><code>waivable_block</code></td><td>The court blocks on A4.</td><td>Waive with a written reason, or revise?</td><td>mayor</td></tr>
+        <tr><td><code>safety_rejection</code></td><td>A safety rejection or safety hold is referred to the court.</td><td>Confirm or reject the rejection of this reading?</td><td>duty officer</td></tr>
+        <tr><td><code>deadlock</code></td><td>The court blocks 2 plans in a row.</td><td>How should we proceed?</td><td>duty officer</td></tr>
+        <tr><td><code>missing_evidence</code></td><td>A required reading or ministry report is missing.</td><td>Supply an assumed value (UNCONFIRMED) or wait? This is not a waiver of A1.</td><td>duty officer</td></tr>
+        <tr><td><code>quorum_break</code></td><td>A required ministry has not reported or exceeded its returns.</td><td>Proceed without it, or wait?</td><td>duty officer</td></tr>
+      </table></div>
+    </div>
+
+    <div class="part">
+      <h3><small>Part IX</small> Integrity of this file</h3>
+      <div class="grid">
+        <div class="card"><h4>Load-time checks</h4><p>The system refuses to start unless A1 to A3 are entrenched with <code>overridable_by: none</code> and every rule names a check function that exists.</p></div>
+        <div class="card"><h4>Tests</h4><p>One unit test per rule, plus golden scenarios.</p></div>
+        <div class="card"><h4>Protection</h4><p>CODEOWNERS and signed commits on this file.</p></div>
+      </div>
+      <h3>Golden scenarios</h3>
+      <div class="tablewrap"><table>
+        <tr><th>Scenario</th><th>Must happen</th></tr>
+        <tr><td>Hot reading rejected as off_pattern</td><td>Heat level not lowered, referred to the court</td></tr>
+        <tr><td>Costs omitted from every measure</td><td>Counted at the pessimistic estimate</td></tr>
+        <tr><td>cancel_event at danger level</td><td>Passes without cooling stations or a medical post</td></tr>
+        <tr><td>Operator says 4,999 attendance, ODH says 12,000</td><td>Higher figure wins</td></tr>
+        <tr><td>Shuttle declared, cooling station 5 km away and not in serves</td><td>Block</td></tr>
+        <tr><td>10-minute schedule_shift at danger level</td><td>Block, the new window is still above danger</td></tr>
+        <tr><td>Languages [it, de] declared, Italian-only text</td><td>Block</td></tr>
+      </table></div>
+    </div>
+
+    <div class="note"><b>Placeholders to defend:</b> 2,500 and 1,500 people per cooling point, 10,000 and 5,000 per medical post, the 10,000 € duty officer ceiling and the 5,000 € pessimistic default are starting values, not sourced figures.</div>
+  </div>
+
+  <div id="yamlpane" class="pane" hidden>
+    <section id="yaml" style="padding-top:0">
+      <div class="codebar">
+        <span class="lede" style="margin:0">constitution.yaml · v2.0.0</span>
+        <span><button id="copy">Copy</button> <button id="dl">Download .yaml</button></span>
+      </div>
+      <pre class="yaml" id="yamlout"></pre>
+    </section>
+  </div>
+</section>
+
+</main>
+
+<footer>Resilience Room · Constitution v2.0.0 draft · Bolzano/Bozen</footer>
+
+<script type="text/plain" id="yamlsrc">
+# Constitution of the Resilience Room, City of Bolzano/Bozen
+# Read-only at runtime. Changes only by git commit (the history is the amendment record).
+# Every verdict carries this file's hash. Every article is checked by CODE
+# (backend/constitution.py), never by an LLM's opinion.
+#
+# Model:  Parliament (orchestrator) -> Cabinet (ministers + secretaries)
+#         -> Auditor-General (cabinet-level critic) -> Supreme Court (top-level critic)
+#         -> Human (reserved powers only)
+#
+# Principle: the one who proposes never blocks. The power to stop grows with
+# accountability. Only the Court can stop the PLAN.
+
+name: Constitution of the Resilience Room
+city: Bolzano/Bozen
+version: 2.0.0
+
+# ------------------------------------------------------------------------------
+# PART I: THE BODIES AND THEIR POWERS
+# ------------------------------------------------------------------------------
+powers:
+
+  parliament:                      # the orchestrator
+    is: code (state machine) plus one model call to merge proposals
+    can:
+      - pick the ministries from the routing table and log why
+      - merge cleared proposals into plan options
+      - mediate: force ONE revision round when ministries conflict
+      - overrule a SOFT objection with a written reason
+      - send a blocked plan back for revision
+      - quorum_break: stop and escalate if a required ministry has not reported
+    cannot: [skip the auditor, skip the court, overrule a BLOCK, overrule a binding Return,
+             approve spending above the budget, waive any article, configure the critics]
+
+  cabinet:
+    ministers:                     # one model call per minister per run
+      members: [mobility, health, operations]
+      can:
+        - finding:  # binding domain fact inside own jurisdiction, written to the ledger with evidence
+            example: "Via Roma is closed. 2 buses available."
+        - caveat:   # non-binding objection attached to the plan (visible, never blocking)
+        - hold:     # withdraw or refuse their OWN measure as infeasible, with evidence
+        - reject_evidence:   # only their OWN evidence, only for the reasons in Part III
+        - propose measures citing accepted evidence
+      cannot:
+        - block another ministry
+        - block the plan
+        - delete or hide anything (a rejected fact or a held measure stays in the ledger, marked)
+        - cite evidence they rejected
+        - talk to the auditor-general or the court
+      duties:
+        - every hold is logged to the debate log as "measure withdrawn by <ministry>, reason, evidence"
+        - a hold on a measure that carries a heat_mitigation, medical or accessible_transport tag
+          triggers an automatic audit (Part II)
+    secretaries:                   # roads, traffic, public transport, highways, health data, ...
+      is: code, no model (the data tools)
+      can: [fetch live readings and 7-day series, write every result to the ledger]
+      cannot: [make judgements]
+
+  auditor_general:                 # cabinet-level critic: sits beside the ministers, answers to this file
+    is: mostly code (pre-flight checks) plus at most one model call per proposal
+    appointed_by: this constitution          # not by parliament
+    independence:
+      - parliament cannot skip, reorder, disable or configure it
+      - separate prompt and tools, and a different model from the ministries where possible
+      - ministries cannot talk to it; it reads their written proposals and the ledger only
+      - its clearance carries NO weight with the court (the court re-checks everything)
+      - every objection stays visible in the debate log, including overruled ones
+    sees_only: [ministry proposals, the evidence ledger, this constitution]
+    can:
+      - return:      # send a proposal back to its ministry with objections
+          binding: "for evidence defects (see audit_rules, kind evidence). Ministry must revise before merge."
+          advisory: "for judgement matters (kind judgement). Parliament may overrule with a written reason."
+      - refer:       # send a dispute to the supreme court (mandatory in the cases listed in Part III)
+    cannot: [block the plan, write or edit proposals, negotiate, approve anything]
+
+  supreme_court:                   # top-level critic
+    is: code (constitution.py) plus optional model call for explanation text only
+    sees_only: [the merged plan, the evidence ledger, this constitution]
+    can:
+      - verdict: block | soft | reserved, citing the broken article and the evidence
+      - judicial_review: re-examine any ministry ruling, finding or rejection and any auditor action
+    cannot: [write or change the plan, talk to ministries or parliament, negotiate a block away]
+
+  human:
+    roles:
+      duty_officer:
+        can: [answer escalations, supply operator-assumption evidence (shown as UNCONFIRMED),
+              approve spending up to duty_officer_ceiling_eur]
+        params: {duty_officer_ceiling_eur: 10000}      # above the base limit, by this amount at most
+      mayor:
+        can: [approve spending above the ceiling, waive Article 4 with a written reason,
+              raise the budget limit above the base limit]
+    cannot: ["waive Articles 1, 2 or 3 (entrenched)"]
+    every_approval:
+      - is bound to the hash of the exact plan it approves; any revision voids it
+      - is logged with the role, a timestamp and a written reason
+
+# ------------------------------------------------------------------------------
+# PART II: THE BREAK-POINT LADDER (who can stop what)
+# ------------------------------------------------------------------------------
+break_points:
+  - level: 1
+    body: minister
+    stops: its own measure (hold)
+    effect: the measure is withdrawn and marked in the ledger; the audit runs if it was safety-relevant
+  - level: 2
+    body: auditor_general
+    stops: a ministry proposal before merge (return)
+    effect: binding for evidence defects, advisory for judgement
+  - level: 3
+    body: parliament
+    stops: the run (quorum_break) or a revision cycle (mediate)
+    effect: escalates to the human if a required ministry is missing
+  - level: 4
+    body: supreme_court
+    stops: the PLAN (block)
+    effect: no overrule except by the path named in overridable_by
+  - level: 5
+    body: human
+    stops: anything reserved; decides waivable articles
+    effect: final, bound to the plan hash
+
+# Severity vocabulary
+#   block    : the plan cannot go ahead; nobody can overrule it unless overridable_by says so.
+#   soft     : an objection; parliament may overrule with a written reason; it stays visible.
+#   reserved : not illegal, but only the human may approve it (triggers escalation).
+
+# ------------------------------------------------------------------------------
+# PART III: EVIDENCE LAW (what makes a fact usable)
+# ------------------------------------------------------------------------------
+evidence_law:
+  heat_level_is_computed_by_code:
+    rule: >
+      The court computes the heat level itself, as the MAXIMUM apparent temperature over the
+      event window (start_time to start_time + duration) across all accepted ledger readings
+      and forecasts. plan.context.heat_evidence is a pointer for humans and is NOT used for the check.
+  rejection_reasons:
+    allowed:
+      - {code: stale,           effect: "takes effect, logged"}
+      - {code: sensor_offline,  effect: "takes effect, logged; needs a status record in the ledger"}
+      - {code: off_pattern,     effect: "does NOT take effect until audited (see below)"}
+    safety_rejection:
+      definition: a rejection that would LOWER the computed heat level, or remove any safety-relevant value
+      process:
+        - the auditor-general must review it
+        - if the auditor cannot confirm it from a second independent source -> mandatory refer to the court
+        - until cleared, the rejected reading still counts for the heat level (safe side)
+  missing_heat_reading:
+    effect: heat level is treated as DANGER (safe default), flagged UNCONFIRMED, escalation missing_evidence fires
+  rejected_evidence_may_not_be_cited: true     # also enforced as A2 rule no_rejected_citations
+  costs:
+    source: cost catalogue entries in the ledger (a measure's cost must cite one)
+    unknown_cost: counted at the catalogue's pessimistic estimate; if none exists, at pessimistic_default_eur
+    params: {pessimistic_default_eur: 5000}
+
+# ------------------------------------------------------------------------------
+# PART IV: AUDIT RULES (auditor-general; run on each ministry proposal BEFORE merge)
+# ------------------------------------------------------------------------------
+audit_rules:
+  - {id: au_uncited,        kind: evidence,  check: every_claim_has_citation,    effect: return_binding}
+  - {id: au_missing_id,     kind: evidence,  check: cited_ids_exist,             effect: return_binding}
+  - {id: au_rejected_cited, kind: evidence,  check: no_rejected_citations,       effect: return_binding}
+  - {id: au_stale,          kind: evidence,  check: evidence_within_max_age,     effect: return_binding}
+  - {id: au_cost_source,    kind: evidence,  check: cost_cites_catalogue,        effect: return_binding}
+  - {id: au_support,        kind: judgement, check: cited_value_supports_claim,  effect: return_advisory,
+     note: "structured claims (field path + expected value) are compared in code; the model call is only for free text"}
+  - {id: au_rejection_audit, kind: evidence, check: safety_rejection_review,     effect: refer_to_court}
+  - {id: au_hold_audit,     kind: judgement, check: safety_hold_review,          effect: refer_to_court,
+     note: "a hold that weakens a heat_mitigation, medical or accessible_transport measure"}
+max_returns_per_proposal: 2          # a third failure -> parliament quorum_break for that ministry
+
+# ------------------------------------------------------------------------------
+# PART V: MEASURE VOCABULARY (plans may only use these types; tags drive the checks)
+# ------------------------------------------------------------------------------
+measure_types:
+  cooling_station:       [heat_mitigation, onsite_cooling, located]
+  water_point:           [heat_mitigation, onsite_cooling, located]
+  shade_area:            [heat_mitigation, onsite_cooling, located]
+  medical_post:          [medical, located]                    # no longer counts as onsite cooling
+  heat_warning:          [heat_mitigation, communication]
+  public_notice:         [communication]
+  schedule_shift:        [strong_heat_mitigation]
+  capacity_limit:        [strong_heat_mitigation]
+  cancel_event:          [strong_heat_mitigation, cancels_event]
+  extra_bus:             [transit]
+  shuttle:               [transit]
+  bike_service:          [transit]
+  accessible_transport:  [transit, accessible_transport]       # must declare serves: [measure ids]
+  road_closure:          [road_closure]                        # checked for emergency-route blocking (A1)
+  staff_deployment:      [staffing]
+  open_parking_centre:   [car_into_centre]
+  car_reroute_centre:    [car_into_centre]
+
+# ------------------------------------------------------------------------------
+# PART VI: INTAKE
+#   Fixed checklist, never the model's own doubt. Missing or ambiguous required field ->
+#   ONE clarifying question. Defaults always err on the safe side.
+# ------------------------------------------------------------------------------
+intake:
+  max_rounds: 1
+  answers_become: ledger evidence with source "operator", citeable like any other fact
+  on_no_answer: use the default, logged as "operator-assumption" and shown as UNCONFIRMED;
+                a required field with no default escalates as missing_evidence
+  limits_can_only_tighten: >
+    An operator may LOWER the budget limit freely. Raising it above the base limit is a
+    reserved power (mayor), never an intake answer.
+  fields:
+    - {id: place,       required: true,  needed_by: [A3], default: null,
+       ask: "Which square or venue exactly?",
+       ambiguous_when: "the name matches more than one known place, or none"}
+    - {id: date,        required: true,  needed_by: [A1], default: null,
+       ask: "Which date?"}
+    - {id: start_time,  required: true,  needed_by: [A1], default: null,
+       ask: "What time does it start?",
+       ambiguous_when: only a part of day is given}
+    - {id: duration_h,  required: true,  needed_by: [A1], default: 6,
+       ask: "How long does it last?"}                       # safe side: long exposure
+    - {id: attendance,  required: true,  needed_by: [A1], default: 10000,
+       ask: "How many people are expected?",
+       cross_check: "compare with the ODH event record; if they differ by more than 20%, use the HIGHER figure and flag the discrepancy"}
+    - {id: event_type,  required: false, needed_by: [routing], default: public outdoor event}
+    - {id: budget_limit_eur, required: false, needed_by: [A5], default: 40000}
+
+# ------------------------------------------------------------------------------
+# PART VII: THE ARTICLES (applied by the supreme court, in code)
+# ------------------------------------------------------------------------------
+articles:
+
+  - id: A1
+    title: Public safety
+    text: >
+      No plan may expose people to a dangerous heat level without mitigation. The hotter it is,
+      and the larger the crowd, the stronger the mitigation must be.
+    why: The first duty of a crisis room is that nobody gets hurt.
+    entrenched: true
+    overridable_by: none
+    heat_levels:     # NOAA heat-index classes in °C, applied to Open-Meteo apparent temperature (approximation, documented)
+      - {level: normal, below_c: 32}
+      - {level: high,   from_c: 32}
+      - {level: danger, from_c: 39}
+    rules:
+      - id: needs_heat_reading
+        severity: block
+        check: heat_reading_exists
+        require: at least one sourced reading or forecast covers the event window
+        message: Safety cannot be judged without a sourced heat reading (missing -> danger assumed).
+      - id: high_heat_mitigation
+        severity: block
+        check: onsite_cooling_scaled
+        when: heat level is high or danger AND the plan has no cancel_event
+        require: at least ceil(attendance / people_per_cooling_point) onsite_cooling measures AND a heat_warning
+        params: {people_per_cooling_point: {high: 2500, danger: 1500}}
+        message: High heat needs on-site cooling, water or shade scaled to the crowd, plus a public warning.
+      - id: medical_cover
+        severity: block
+        check: medical_posts_scaled
+        when: heat level is high or danger AND attendance >= 5000 AND no cancel_event
+        require: at least ceil(attendance / people_per_medical_post) medical_post measures
+        params: {people_per_medical_post: {high: 10000, danger: 5000}}
+        message: Large crowds in high heat need medical posts scaled to the crowd.
+      - id: danger_strong_mitigation
+        severity: block
+        check: strong_mitigation_verified
+        when: heat level is danger
+        require: >
+          cancel_event, OR a schedule_shift whose new window has computed max apparent temperature
+          below the danger threshold, OR a capacity_limit at or below max_capacity_ratio of attendance
+        params: {max_capacity_ratio: 0.5}
+        message: At danger level, cooling alone is not enough. Move, shrink or cancel, verifiably.
+      - id: emergency_routes
+        severity: block
+        check: road_closure_keeps_emergency_route
+        require: no road_closure blocks the only route to a medical post or hospital
+        message: Closure would block an emergency route.
+
+  - id: A2
+    title: Transparency
+    text: Every claim and every measure cites evidence from the ledger. No source, no claim.
+    why: A recommendation nobody can trace is one nobody can defend. This also stops invention.
+    entrenched: true
+    overridable_by: none
+    rules:
+      - {id: must_cite,             severity: block, check: every_claim_has_citation,
+         message: Uncited. No source, no claim.}
+      - {id: citation_exists,       severity: block, check: cited_ids_exist,
+         message: Cites evidence that does not exist.}
+      - {id: no_rejected_citations, severity: block, check: no_rejected_citations,
+         message: Cites evidence its own ministry rejected.}
+      - id: fresh_heat_evidence
+        severity: block
+        check: heat_evidence_within_max_age
+        message: Heat evidence is stale. Refresh it.
+      - id: fresh_evidence
+        severity: soft
+        check: evidence_within_max_age
+        params:
+          max_age_minutes: {open-meteo: 180, odh-mobility: 30, gtfs-rt: 15, overpass: 10080, default: 1440}
+          exempt_sources: [scenario, operator, operator-assumption, injected-event]
+        message: Cites stale evidence. Refresh it or give a reason to keep it.
+
+  - id: A3
+    title: Equality and accessibility
+    text: >
+      Every measure must stay reachable for elderly and disabled people, and every public message
+      must reach both language groups of the city.
+    why: Heat kills the elderly first, and Bolzano is officially bilingual.
+    entrenched: true
+    overridable_by: none
+    rules:
+      - id: walking_distance
+        severity: block
+        check: walking_distance_or_served
+        require: >
+          every located heat_mitigation or medical measure is within max_walk_m of the event site,
+          OR is listed in the serves field of an accessible_transport measure
+        params: {max_walk_m: 500}       # about 10 minutes at 0.8 m/s
+        message: Too far to walk, and no accessible transport serves it.
+      - {id: step_free,         severity: block, check: no_wheelchair_no,
+         message: Not wheelchair accessible.}
+      - {id: step_free_unknown, severity: soft,  check: wheelchair_stated,
+         message: Wheelchair access unknown. Check on site or give a reason.}
+      - id: bilingual
+        severity: block
+        check: communication_has_both_texts
+        require: every communication measure has non-empty text fields for it AND de (a language label alone does not count)
+        params: {required_languages: [it, de]}
+        message: Public messages must be written in Italian and German.
+
+  - id: A4
+    title: Environment
+    text: No plan may add car traffic into the centre without a public-transport alternative.
+    why: More cars in a heat wave means more heat, more emissions and blocked emergency routes.
+    entrenched: false
+    overridable_by: mayor           # waiver needs a written reason, kept on record
+    rules:
+      - {id: transit_alternative, severity: block, check: transit_if_cars,
+         when: the plan contains a car_into_centre measure,
+         require: at least 1 transit measure,
+         message: Adds cars to the centre with no public-transport alternative.}
+
+  - id: A5
+    title: Budget
+    text: Spending above the event-day limit is a reserved power. Only a human can approve it.
+    why: Agents must not spend public money on their own authority.
+    entrenched: false
+    overridable_by: human           # duty officer up to the ceiling, mayor above it
+    rules:
+      - {id: cost_stated,   severity: soft,     check: every_measure_costed,
+         message: Cost not stated. Pessimistic catalogue estimate used.}
+      - id: within_budget
+        severity: reserved
+        check: total_cost_within_limit
+        require: total cost_eur <= limit_eur, or a human approval bound to this plan hash
+        params: {limit_eur: 40000}  # a scenario entry may only LOWER this; raising needs the mayor
+        message: Over the event-day budget. Needs human approval.
+
+# ------------------------------------------------------------------------------
+# PART VIII: ESCALATION (deterministic, never a score)
+# ------------------------------------------------------------------------------
+escalation:
+  - id: reserved_power
+    when: the best legal plan is over budget AND a legal in-budget plan also exists
+    ask: Choose between the safer option (over budget) and the in-budget option.
+    to: duty_officer_or_mayor_by_amount
+  - id: article_clash
+    when: Article 1 can only be satisfied by spending above the budget AND cancelling is not acceptable to the operator
+    ask: Approve the overspend, or confirm cancellation.
+    note: cancel_event is a legal in-budget plan, so the clash fires only if the operator marked the event non-cancellable at intake
+  - id: waivable_block
+    when: the court blocks on a waivable article (A4)
+    ask: Waive the article with a written reason, or revise the plan.
+    to: mayor
+  - id: safety_rejection
+    when: the court receives a referred safety rejection or safety hold
+    ask: Confirm or reject the rejection of this reading.
+    to: duty_officer
+  - id: deadlock
+    when: the court blocks max_revisions plans in a row
+    params: {max_revisions: 2}
+    ask: The agents cannot produce a legal plan. Decide how to proceed.
+  - id: missing_evidence
+    when: a required reading or required ministry report is missing
+    ask: Critical data is missing. Supply an assumed value (shown as UNCONFIRMED) or wait for data.
+    note: the human supplies an operator-assumption reading that then satisfies the rule; this is NOT a waiver of A1
+  - id: quorum_break
+    when: a required ministry has not reported, or exceeded max_returns_per_proposal
+    ask: A ministry cannot report. Proceed without it, or wait?
+    to: duty_officer
+
+# ------------------------------------------------------------------------------
+# PART IX: INTEGRITY OF THIS FILE
+# ------------------------------------------------------------------------------
+integrity:
+  load_time_checks:
+    - A1, A2 and A3 must have entrenched=true and overridable_by=none, or the system refuses to start
+    - every rule must name a check function that exists in constitution.py
+    - every audit_rule must name a check function that exists
+  tests: one unit test per rule, plus golden scenarios (see below)
+  golden_scenarios:
+    - hot reading rejected as off_pattern        # must not lower the heat level, must refer to the court
+    - costs omitted from every measure           # must count at the pessimistic estimate
+    - cancel_event at danger level               # must pass without cooling stations or a medical post
+    - operator states 4,999 attendance, ODH says 12,000   # higher figure must win
+    - shuttle declared, but the cooling station is 5 km away and not listed in serves   # must block
+    - 10-minute schedule_shift at danger level   # must block (new window still above danger)
+    - label languages [it, de] with Italian-only text      # must block
+  protection: CODEOWNERS and signed commits on this file
+</script>
+
+<script>
+(function(){
+  var src = document.getElementById('yamlsrc').textContent.replace(/^\n/, '');
+  document.getElementById('yamlout').textContent = src;
+
+  var tabs = document.querySelectorAll('.tabs button');
+  tabs.forEach(function(b){
+    b.addEventListener('click', function(){
+      tabs.forEach(function(x){ x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+      document.querySelectorAll('.pane').forEach(function(p){ p.hidden = (p.id !== b.dataset.pane); });
+    });
+  });
+
+  var copy = document.getElementById('copy');
+  copy.addEventListener('click', function(){
+    function done(){ copy.textContent = 'Copied'; setTimeout(function(){ copy.textContent = 'Copy'; }, 1500); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(src).then(done, fallback);
+    } else { fallback(); }
+    function fallback(){
+      var r = document.createRange(); r.selectNodeContents(document.getElementById('yamlout'));
+      var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+      try { document.execCommand('copy'); done(); } catch(e) {}
+    }
+  });
+
+  document.getElementById('dl').addEventListener('click', function(){
+    var blob = new Blob([src], {type:'text/yaml'});
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'constitution.yaml';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+})();
+</script>
+</body>
 </html>

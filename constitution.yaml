@@ -33,7 +33,10 @@ powers:
 
   cabinet:
     ministers:                     # one model call per minister per run
-      members: [mobility, health, operations]
+      members:
+        - {id: mobility, name: Mobility}
+        - {id: health, name: Health}
+        - {id: operations, name: Operations}
       can:
         - finding:  # binding domain fact inside own jurisdiction, written to the ledger with evidence
             example: "Via Roma is closed. 2 buses available."
@@ -51,7 +54,13 @@ powers:
         - every hold is logged to the debate log as "measure withdrawn by <ministry>, reason, evidence"
         - a hold on a measure that carries a heat_mitigation, medical or accessible_transport tag
           triggers an automatic audit (Part II)
-    secretaries:                   # roads, traffic, public transport, highways, health data, ...
+    secretaries:                   # the data tools
+      members:
+        - {id: traffic, department_id: mobility, name: Traffic, data_source: odh-mobility}
+        - {id: transit, department_id: mobility, name: Transit, data_source: gtfs}
+        - {id: parking, department_id: mobility, name: Parking, data_source: odh-mobility}
+        - {id: weather, department_id: health, name: Weather, data_source: open-meteo}
+        - {id: venues, department_id: operations, name: Venues, data_source: overpass}
       is: code, no model (the data tools)
       can: [fetch live readings and 7-day series, write every result to the ledger]
       cannot: [make judgements]
@@ -68,8 +77,8 @@ powers:
     sees_only: [ministry proposals, the evidence ledger, this constitution]
     can:
       - return:      # send a proposal back to its ministry with objections
-          binding: for evidence defects (see audit_rules, kind: evidence). Ministry must revise before merge.
-          advisory: for judgement matters (kind: judgement). Parliament may overrule with a written reason.
+          binding: "for evidence defects (see audit_rules, kind: evidence). Ministry must revise before merge."
+          advisory: "for judgement matters (kind: judgement). Parliament may overrule with a written reason."
       - refer:       # send a dispute to the supreme court (mandatory in the cases listed in Part III)
     cannot: [block the plan, write or edit proposals, negotiate, approve anything]
 
