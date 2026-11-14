@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { AGENTS, MINISTRIES, ORDER } from "../agents.js";
+import { AGENTS, DESK_SLOTS, MINISTRIES, ORDER } from "../agents.js";
 import ROUTES from "../routes.json";
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
@@ -138,8 +138,52 @@ function frame(map, extra = null) {
 
 const clip = (s, n) => (s && s.length > n ? `${s.slice(0, n - 1).trim()}…` : s || "");
 
+// ---- a ministry's desks: they pop out of the ministry when they work, and fold back in a few seconds later
+const HOLD = 7000, FADE = 650;
+
+function Desks({ id, room, mode }) {
+  const [tick, setTick] = useState(0);
+  const slots = DESK_SLOTS[id];
+  const toward = slots.label;
+  const mine = Object.values(room.desks).filter((d) => d.ministry === id).sort((a, b) => a.first - b.first);
+  const now = Date.now();
+  // a late joiner to a live run gets the whole history at once: only fresh activity pops a desk out
+  const alive = (d) => now - d.at < HOLD && !(mode === "live" && d.ts && now - Date.parse(d.ts) > 15000);
+
+  useEffect(() => {
+    const t = Date.now();
+    const next = mine.flatMap((d) => [d.at + HOLD - FADE, d.at + HOLD]).filter((x) => x > t);
+    if (!next.length) return undefined;
+    const h = setTimeout(() => setTick((k) => k + 1), Math.min(...next) - t + 30);
+    return () => clearTimeout(h);
+  }, [room.desks, tick]);      // eslint-disable-line react-hooks/exhaustive-deps
+
+  const boss = AGENTS[id].name;
+  return (
+    <span className={`desks to-${toward}`} aria-hidden="true">
+      {mine.map((d, slot) => {
+        if (!alive(d)) return null;
+        // a fourth desk (unknown staff id) continues the column
+        const [x, y] = slots.at[slot] || [slots.at.at(-1)[0], slots.at.at(-1)[1] + (slot - slots.at.length + 1) * 38];
+        const tone = d.state === "vetted" ? (d.thrown ? "bad" : "good") : d.state;
+        const line = d.state === "fetching" ? `fetching ${clip(d.job || "data", 22)}`
+          : d.state === "delivered" ? `${d.facts.length} fact${d.facts.length === 1 ? "" : "s"} sent up`
+          : d.thrown ? `${boss} threw out ${d.thrown}` : `${boss} kept ${d.kept}`;
+        return (
+          <span key={d.id} className={`desk ${tone} ${now - d.at > HOLD - FADE ? "out" : ""}`}
+            style={{ "--x": `${x}px`, "--y": `${y}px`, "--a": `${Math.atan2(y, x)}rad`, "--len": `${Math.hypot(x, y)}px` }}>
+            <span className="wire"><i key={`${d.state}-${d.seq}`} className={d.state === "delivered" ? "up" : "down"} /></span>
+            <span className="node"><i /></span>
+            <span className="dlabel"><b>{d.name}</b><em key={`${d.state}-${d.seq}`}>{line}</em></span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 // One actor standing on its building. The gem floats on a stem above the real spot.
-function Pin({ id, room, onOpen }) {
+function Pin({ id, room, mode, onOpen }) {
   const a = AGENTS[id];
   const ministry = MINISTRIES.includes(id);
   const idle = ministry && room.question && room.departments.length > 0 && !room.departments.includes(id);
@@ -157,6 +201,7 @@ function Pin({ id, room, onOpen }) {
     >
       <span className={`head ${a.side}`}>
         {speaking && room.line && <span className={`bubble pop-${a.pop}`} key={room.lineSeq}>{clip(room.line, 96)}</span>}
+        {ministry && <Desks id={id} room={room} mode={mode} />}
         <span className="gem"><i /></span>
         <span className="tag">
           <b>{a.name}</b>
@@ -344,7 +389,7 @@ export default function MapView({ room, mode, onAgent }) {
       <button type="button" className="recenter" onClick={() => mapRef.current && frame(mapRef.current)} title="Back to the whole city">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" /></svg>
       </button>
-      {pins && ORDER.map((id) => createPortal(<Pin id={id} room={room} onOpen={onAgent} />, pins[id], id))}
+      {pins && ORDER.map((id) => createPortal(<Pin id={id} room={room} mode={mode} onOpen={onAgent} />, pins[id], id))}
     </div>
   );
 }

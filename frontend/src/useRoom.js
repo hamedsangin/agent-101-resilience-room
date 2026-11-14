@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { factLabel } from "./facts.js";
-import { ARTICLES, MINISTRIES, nameOf, seat } from "./agents.js";
+import { ARTICLES, MINISTRIES, deskOf, nameOf, seat } from "./agents.js";
 
 // The room's state is a pure reduction of the backend's event stream (docs/events.md).
 // Nothing is shown that was not on the bus.
@@ -8,6 +8,7 @@ const fresh = () => ({
   run: null, question: null, ended: null, stage: 0,
   departments: [], skipped: [], status: {}, tone: {},
   facts: {},            // ledger id -> fact
+  desks: {},            // desk id -> a ministry's secretary: what it fetched and how the ministry vetted it
   items: [],            // the conversation, in order
   llm: [],              // every model call, exact prompt and reply
   plans: {},            // plan id -> latest version
@@ -34,6 +35,12 @@ function reduce(s, e) {
   let item = null;      // what is added to the conversation
   let quiet = false;    // small row: a fact, a fetch, a check
   const say = (text, extra = {}) => { item = { text, ...extra }; };
+  // a desk wakes up (pops out on the map) whenever it is sent out, delivers, or is vetted
+  const touch = (d, patch) => {
+    if (!d) return;
+    const old = n.desks[d.id] || { id: d.id, name: d.name, ministry: d.ministry, facts: [], kept: 0, thrown: 0 };
+    n.desks = { ...n.desks, [d.id]: { ...old, ...patch(old), first: old.first ?? e.seq, at: Date.now(), ts: e.ts, seq: e.seq } };
+  };
 
   switch (e.type) {
     case "run.start": {
@@ -81,6 +88,7 @@ function reduce(s, e) {
       break;
     case "tool.call":
       if (DEPTS.has(from)) n.status[from] = "fetching open data";
+      to.forEach((t) => touch(deskOf(t, from), () => ({ state: "fetching", job: e.text })));
       quiet = true;
       say(`Sends its staff to fetch: ${e.text}.`, { url: e.url });
       break;
@@ -88,8 +96,10 @@ function reduce(s, e) {
       const ev = e.evidence;
       const v = ev.value || {};
       const owner = ev.owner || to[0];
+      const desk = deskOf(from, owner);
+      touch(desk, (d) => ({ state: "delivered", facts: [...d.facts.filter((x) => x !== ev.id), ev.id] }));
       n.facts = { ...n.facts, [ev.id]: {
-        id: ev.id, owner, staff: from, kind: v.kind, label: factLabel(ev), summary: ev.summary, source: ev.source, url: ev.url,
+        id: ev.id, owner, staff: from, desk: desk?.id || null, kind: v.kind, label: factLabel(ev), summary: ev.summary, source: ev.source, url: ev.url,
         live: !!ev.live, lat: typeof v.lat === "number" ? v.lat : null, lon: typeof v.lon === "number" ? v.lon : null,
         value: v, rejected: false, why: "", seq: e.seq,
       } };
@@ -100,7 +110,14 @@ function reduce(s, e) {
     case "evidence.review": {
       const f = n.facts[e.evidence_id];
       if (f) n.facts = { ...n.facts, [f.id]: { ...f, rejected: e.decision === "reject", why: e.grounds, reviewed: true } };
-      if (DEPTS.has(from)) n.status[from] = e.decision === "reject" ? "threw out a fact" : "checking its facts";
+      // the ministry is the desk's critic: it keeps or throws out what its own staff brought in
+      if (f?.desk && n.desks[f.desk]) {
+        const ids = n.desks[f.desk].facts;
+        const kept = ids.filter((id) => n.facts[id]?.reviewed && !n.facts[id].rejected).length;
+        const thrown = ids.filter((id) => n.facts[id]?.rejected).length;
+        touch({ id: f.desk }, () => ({ state: "vetted", kept, thrown, verdict: e.decision === "reject" ? "reject" : "accept" }));
+      }
+      if (DEPTS.has(from)) n.status[from] = e.decision === "reject" ? "threw out a desk's fact" : "vetting its desks' facts";
       if (e.decision === "reject") {
         n.tone[from] = "bad";
         say(`Throws out ${e.evidence_id}: ${e.grounds}`, { tone: "bad", cites: [e.evidence_id], grounds: null });

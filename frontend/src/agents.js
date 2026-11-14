@@ -56,6 +56,39 @@ export function resolveLocationFromText(text) {
 }
 
 export const MINISTRIES = ["mobility", "health", "operations"];
+
+// Each ministry runs up to three desks (its secretaries). A desk fetches the data; the ministry above it
+// vets every fact before it may be used. `staff` lists the bus ids (`staff.<id>`) a desk answers for:
+// the recorded demo uses weather/parking/osm/gtfs, the live backend its sub_department ids.
+export const DESKS = {
+  "health.forecast":   { ministry: "health",     name: "Forecast desk",      staff: ["weather"] },
+  "health.stations":   { ministry: "health",     name: "Weather stations",   staff: ["meteo"] },
+  "health.care":       { ministry: "health",     name: "Hospitals desk",     staff: ["medical", "osm"] },
+  "mobility.parking":  { ministry: "mobility",   name: "Parking desk",       staff: ["parking"] },
+  "mobility.transit":  { ministry: "mobility",   name: "Transit desk",       staff: ["gtfs", "transit"] },
+  "mobility.traffic":  { ministry: "mobility",   name: "Traffic desk",       staff: ["traffic", "bluetooth"] },
+  "operations.venues": { ministry: "operations", name: "Venues desk",        staff: ["osm", "venues"] },
+  "operations.civil":  { ministry: "operations", name: "Civil protection",   staff: ["civil_protection"] },
+  "operations.events": { ministry: "operations", name: "Events desk",        staff: ["events"] },
+};
+
+// Where a ministry's desks pop out to: pixel offsets from its gem, in order of first use, plus the side
+// their labels sit on. Chosen so they land in empty map, never on a neighbour (Mobility and Operations are close).
+export const DESK_SLOTS = {
+  health:     { label: "l", at: [[-62, -24], [-62, 22], [-62, 68]] },
+  operations: { label: "l", at: [[-128, 48], [-128, 84], [-128, 120]] },
+  mobility:   { label: "l", at: [[-36, 46], [-36, 80], [-36, 114]] },
+};
+
+// Which desk of `ministry` a staff actor belongs to. An unknown staff id still gets its own desk.
+export function deskOf(staffId, ministry) {
+  if (!staffId || !staffId.startsWith("staff.") || !MINISTRIES.includes(ministry)) return null;
+  const s = staffId.slice(6);
+  const hit = Object.entries(DESKS).find(([, d]) => d.ministry === ministry && d.staff.includes(s));
+  if (hit) return { id: hit[0], ...hit[1] };
+  const name = `${s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())} desk`;
+  return { id: `${ministry}.${s}`, ministry, name, staff: [s] };
+}
 export const ORDER = ["operator", "orchestrator", "mobility", "health", "operations", "critic", "human"];
 
 // Bus actor id -> the node on the map that speaks for it.
@@ -73,7 +106,10 @@ export const nameOf = (id) => {
   if (id === "constitution") return "Constitution";
   if (id === "world") return "News";
   if (id === "operator") return "People";
-  if (id.startsWith("staff.")) return `${id.slice(6)} data`;
+  if (id.startsWith("staff.")) {
+    const d = Object.values(DESKS).find((x) => x.staff.includes(id.slice(6)));
+    return d ? d.name : `${id.slice(6)} data`;
+  }
   return AGENTS[id]?.name || id;
 };
 

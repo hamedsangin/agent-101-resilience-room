@@ -68,6 +68,38 @@ ul, ol { padding: 0; list-style: none }
 .gems i.live, .fact.live i { background: var(--good); box-shadow: 0 0 6px var(--good) }
 .gems i.notlive, .fact.notlive i { background: var(--ask); box-shadow: 0 0 6px var(--ask) }
 .gems i.rejected, .fact.rejected i { background: var(--bad); box-shadow: 0 0 7px var(--bad) }
+/* a ministry's desks (its secretaries): they pop out of the gem while they work, then fold back in */
+.desks { position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: -1; pointer-events: none }
+.desk { position: absolute; left: 0; top: 0; width: 0; height: 0 }
+.desk .wire { position: absolute; left: 0; top: -.75px; height: 1.5px; width: var(--len); transform-origin: 0 50%; rotate: var(--a);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 70%, transparent), color-mix(in srgb, var(--c) 30%, transparent)); animation: wireout .45s var(--ease) backwards }
+.desk .wire i { position: absolute; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 9px 2px var(--c); opacity: 0 }
+.desk .wire i.down { animation: wiredown .9s .25s var(--ease) }
+.desk .wire i.up { animation: wireup .9s var(--ease) }
+.desk.good .wire i { box-shadow: 0 0 9px 2px var(--good) } .desk.bad .wire i { box-shadow: 0 0 9px 2px var(--bad) }
+.desk .node { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; translate: var(--x) var(--y); rotate: 45deg; border-radius: 5px; border: 1.5px solid var(--c);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--c) 35%, #0e1b35), #0a1428 80%); box-shadow: 0 0 14px -2px var(--c); animation: deskout .5s var(--ease) backwards;
+  transition: border-color .3s, box-shadow .3s }
+.desk .node i { position: absolute; inset: 30%; border-radius: 2px; background: var(--c); box-shadow: 0 0 8px var(--c); transition: background .3s, box-shadow .3s }
+.desk.fetching .node::after { content: ""; position: absolute; inset: -6px; border-radius: inherit; border: 1.2px solid var(--c); animation: ring 1.3s ease-out infinite }
+.desk.delivered .node i { background: #fff; box-shadow: 0 0 8px #fff }
+.desk.good .node { border-color: var(--good); box-shadow: 0 0 14px -2px var(--good) } .desk.good .node i { background: var(--good); box-shadow: 0 0 8px var(--good) }
+.desk.bad .node { border-color: var(--bad); box-shadow: 0 0 14px -2px var(--bad) } .desk.bad .node i { background: var(--bad); box-shadow: 0 0 8px var(--bad) }
+.desk .dlabel { position: absolute; left: var(--x); top: var(--y); display: flex; flex-direction: column; padding: 3px 7px 4px; border-radius: 7px; white-space: nowrap; line-height: 1.2;
+  background: var(--glass-strong); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); animation: labelin .4s .2s var(--ease) backwards }
+.desks.to-l .dlabel { translate: calc(-100% - 15px) -50%; align-items: flex-end; text-align: right }
+.desks.to-r .dlabel { translate: 15px -50%; align-items: flex-start }
+.desk .dlabel b { font: 700 11.5px Urbanist, sans-serif; color: #fff }
+.desk .dlabel em { font-size: 10.5px; font-style: normal; font-weight: 600; color: color-mix(in srgb, var(--c) 70%, #fff); animation: labelin .35s var(--ease) }
+.desk.good .dlabel em { color: var(--good) } .desk.bad .dlabel em { color: var(--bad) }
+.desk.out .node { animation: deskback .65s var(--ease) forwards }
+.desk.out .wire, .desk.out .dlabel { transition: opacity .4s; opacity: 0 }
+@keyframes deskout { from { translate: 0 0; scale: .2; opacity: 0 } }
+@keyframes deskback { to { translate: 0 0; scale: .2; opacity: 0 } }
+@keyframes wireout { from { scale: 0 1 } }
+@keyframes labelin { from { opacity: 0 } }
+@keyframes wiredown { 0% { left: 0; opacity: 0 } 15%, 85% { opacity: 1 } 100% { left: 100%; opacity: 0 } }
+@keyframes wireup { 0% { left: 100%; opacity: 0 } 15%, 85% { opacity: 1 } 100% { left: 0; opacity: 0 } }
 .pin .bubble { position: absolute; bottom: calc(100% + 16px); left: 50%; translate: -50% 0; width: max-content; max-width: 262px; padding: 8px 12px; border-radius: 12px; text-align: left; font-size: 13.5px; line-height: 1.38; color: #f3f8ff; white-space: normal;
   background: var(--glass-strong); border: 1px solid color-mix(in srgb, var(--c) 70%, transparent); box-shadow: 0 0 26px -8px var(--c), 0 16px 30px -16px #000; backdrop-filter: blur(8px); animation: bubble 9s var(--ease) forwards }
 .pin .bubble.pop-l { left: auto; right: -10px; translate: 0 0 }
