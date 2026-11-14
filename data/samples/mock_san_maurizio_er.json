@@ -1,0 +1,22 @@
+{
+  "hospital_id": "san_maurizio_bozen",
+  "hospital_name": "Ospedale Regionale San Maurizio / Krankenhaus Bozen",
+  "address": "Via Lorenz Böhler 5, 39100 Bolzano",
+  "coordinates": {
+    "lat": 46.5015,
+    "lon": 11.3142
+  },
+  "emergency_department": {
+    "total_acute_beds": 120,
+    "occupied_acute_beds": 106,
+    "acute_occupancy_pct": 88.3,
+    "available_acute_beds": 14,
+    "triage_queue_count": 23,
+    "average_wait_minutes": 75,
+    "acute_admissions_today": 18,
+    "status": "near_capacity"
+  },
+  "ambulances_on_standby": 2,
+  "surge_capacity_available": false,
+  "clinical_note": "ER acute capacity at 88.3%. Mass gathering casualties exceeding 15 patients would require regional patient diversion."
+}
