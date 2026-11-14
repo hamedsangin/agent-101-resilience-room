@@ -38,7 +38,7 @@ Day 1: architecture and rules agreed. Build starts now, milestone by milestone (
 
 ## Team
 
-Jayesh Goel, Atul Nayak, Hamed Sangin, Joweria Nakibuuka.
+Jayesh Goel, Atul Nayak, Hamed Sangin.
 
 ## License
 
